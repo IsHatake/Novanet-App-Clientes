@@ -1,0 +1,4 @@
+# Copy to tuya.properties and fill from Tuya > Novanet > Get Key > Android.
+# These are App SDK credentials, not Cloud project credentials.
+appKey=
+appSecret=

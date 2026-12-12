@@ -1,518 +1,357 @@
-// ignore_for_file: unused_element
-
+import 'package:app_cliente_novanet/localauthapi/local_auth_api.dart';
+import 'package:app_cliente_novanet/profile/forgotpassword.dart';
 import 'package:app_cliente_novanet/screens/qr_scanner_screen.dart';
-import 'package:app_cliente_novanet/utils/BiometricLoginButton.dart';
+import 'package:app_cliente_novanet/service/pruebaService.dart';
 import 'package:cherry_toast/cherry_toast.dart';
 import 'package:flutter/material.dart';
-import 'package:app_cliente_novanet/localauthapi/local_auth_api.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:app_cliente_novanet/profile/forgotpassword.dart';
-import 'package:app_cliente_novanet/service/pruebaService.dart';
-import 'package:app_cliente_novanet/utils/string.dart';
-import 'package:app_cliente_novanet/utils/textfeilds.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/colornotifire.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class Login extends StatefulWidget {
-  const Login({
-    Key? key,
-  }) : super(key: key);
+  const Login({Key? key}) : super(key: key);
 
   @override
   State<Login> createState() => _LoginState();
 }
 
 class _LoginState extends State<Login> {
-  late ColorNotifire notifire;
-  final LocalAuthentication auth = LocalAuthentication();
-
-  TextEditingController fcUsuarioAcceso = TextEditingController();
-  TextEditingController fcPassword = TextEditingController();
-
-  FocusNode focusPassword = FocusNode();
-  FocusNode focusUsuario = FocusNode();
-
-  String fcUsuarioAccesoCache = '';
-  String fcPasswordCache = '';
-
+  static const _amber = Color(0xFFFAA81A);
+  static const _ink = Color(0xFF171717);
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  final _usernameFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  final _auth = LocalAuthentication();
+  String _cachedUsername = '';
+  String _cachedPassword = '';
   bool _isPasswordVisible = false;
   bool _isBiometricSupported = false;
   bool _isPrincipal = true;
-  final bool _isLoading = false;
+  bool _isLoading = false;
+
+  bool get _canUseBiometrics =>
+      _isBiometricSupported &&
+      _cachedUsername.isNotEmpty &&
+      _cachedPassword.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
-
-    loadCache();
-    checkBiometrics();
+    _loadCache();
+    _checkBiometrics();
   }
 
-  Future<void> loadCache() async {
+  Future<void> _loadCache() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
-      fcUsuarioAccesoCache = prefs.getString("UsuarioCache") ?? '';
-      fcPasswordCache = prefs.getString("ContraseniaCache") ?? '';
+      _cachedUsername = prefs.getString('UsuarioCache') ?? '';
+      _cachedPassword = prefs.getString('ContraseniaCache') ?? '';
     });
   }
 
-  Future<void> checkBiometrics() async {
-    bool canCheckBiometrics;
+  Future<void> _checkBiometrics() async {
+    bool supported;
     try {
-      canCheckBiometrics = await auth.canCheckBiometrics;
-    } catch (e) {
-      canCheckBiometrics = false;
+      supported = await _auth.canCheckBiometrics;
+    } catch (_) {
+      supported = false;
     }
+    if (mounted) setState(() => _isBiometricSupported = supported);
+  }
 
-    if (!mounted) return;
+  @override
+  void dispose() {
+    _username.dispose();
+    _password.dispose();
+    _usernameFocus.dispose();
+    _passwordFocus.dispose();
+    super.dispose();
+  }
 
-    setState(() {
-      _isBiometricSupported = canCheckBiometrics;
-    });
+  Future<void> _signIn() async {
+    if (_isLoading) return;
+    final colors = context.read<ColorNotifire>();
+    if (_username.text.isEmpty || _password.text.isEmpty) {
+      CherryToast.warning(
+        backgroundColor: colors.getbackcolor,
+        title: Text('Llene los campos vacíos',
+            style: TextStyle(color: colors.getdarkscolor)),
+        borderRadius: 8,
+      ).show(context);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
+    try {
+      await fetchLogin(context, _username.text, _password.text, _isPrincipal,
+          colors.getbackcolor, colors.getdarkscolor);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _authenticate() async {
+    if (_isLoading || !_canUseBiometrics) return;
+    final colors = context.read<ColorNotifire>();
+    setState(() => _isLoading = true);
+    try {
+      final authenticated = await LocalAuth.authenticate();
+      if (!mounted) return;
+      if (authenticated) {
+        await fetchLogin(context, _cachedUsername, _cachedPassword,
+            _isPrincipal, colors.getbackcolor, colors.getdarkscolor);
+      } else {
+        CherryToast.error(
+          backgroundColor: colors.getbackcolor,
+          title: Text('Autenticación fallida',
+              style: TextStyle(color: colors.getdarkscolor)),
+          borderRadius: 5,
+        ).show(context);
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    notifire = Provider.of<ColorNotifire>(context, listen: true);
-    final height = MediaQuery.of(context).size.height;
-    final width = MediaQuery.of(context).size.width;
+    final dark = context.watch<ColorNotifire>().isDark;
+    final background = dark ? _ink : Colors.white;
+    final foreground = dark ? Colors.white : _ink;
+    final secondary = dark ? const Color(0xFFBCC2CB) : const Color(0xFF58606B);
+    final surface = dark ? const Color(0xFF292929) : const Color(0xFFF3F4F5);
+    final border = dark ? const Color(0xFF4A4A4A) : const Color(0xFFD9DDE1);
+    final bodyStyle =
+        GoogleFonts.inter(fontSize: 15, height: 23 / 15, color: foreground);
+    final labelStyle = GoogleFonts.inter(
+        textStyle: bodyStyle,
+        fontSize: 14,
+        height: 18 / 14,
+        fontWeight: FontWeight.w600);
 
-    return GestureDetector(
-        onTap: () {
-          FocusScopeNode currentFocus = FocusScope.of(context);
-          if (!currentFocus.hasPrimaryFocus &&
-              currentFocus.focusedChild != null) {
-            FocusManager.instance.primaryFocus?.unfocus();
-          }
-        },
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: background,
+              systemNavigationBarIconBrightness:
+                  dark ? Brightness.light : Brightness.dark),
+      child: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
-          resizeToAvoidBottomInset: true,
-          body: Stack(
-            children: [
-              // Fondo completo con imagen
-              SizedBox.expand(
-                child: Image.asset(
-                  notifire.isDark ? "images/bg-dark.png" : "images/bg.png",
-                  fit: BoxFit.cover,
-                ),
-              ),
-
-              // Contenido principal dentro de una card centrada
-              SafeArea(
-                child: Center(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: Container(
-                      margin: EdgeInsets.symmetric(
-                        horizontal: width * 0.06,
-                        vertical: height * 0.02,
-                      ),
-                      padding: EdgeInsets.all(width * 0.06),
-                      constraints: BoxConstraints(
-                        maxWidth:
-                            500, // Máximo ancho para tablets/pantallas grandes
-                      ),
-                      decoration: BoxDecoration(
-                        color: notifire.getprimerycolor.withOpacity(0.95),
-                        borderRadius: BorderRadius.circular(32),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.12),
-                            blurRadius: 30,
-                            spreadRadius: 5,
-                            offset: const Offset(0, 15),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Logo flotando arriba de la card
+          backgroundColor: background,
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(28, 16, 28, 32),
+                  child: DefaultTextStyle(
+                    style: bodyStyle,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: [
                           Container(
-                            padding: EdgeInsets.all(width * 0.05),
+                            width: 38,
+                            height: 38,
                             decoration: BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.1),
-                                  blurRadius: 25,
-                                  spreadRadius: 8,
-                                ),
-                              ],
-                            ),
-                            child: Image.asset(
-                              "images/logos.png",
-                              height: height * 0.12,
-                            ),
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8)),
+                            child: Image.asset('images/logos.png',
+                                excludeFromSemantics: true),
                           ),
-
-                          SizedBox(height: height * 0.02),
-
-                          // Título
-                          Text(
-                            'Bienvenido',
-                            style: GoogleFonts.sen(
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              color: notifire.getdarkscolor,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      color: notifire.getorangeprimerycolor,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Ingresar como ${_isPrincipal ? "Usuario Principal" : "Usuario Familiar"}',
-                                    style: GoogleFonts.sen(
-                                      color: notifire.getdarkscolor,
+                          const SizedBox(width: 10),
+                          Text('novanet',
+                              style: GoogleFonts.manrope(
+                                  fontSize: 24,
+                                  height: 30 / 24,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -1.2,
+                                  color: foreground)),
+                          const Spacer(),
+                          Flexible(
+                              child: Text('MI CUENTA',
+                                  textAlign: TextAlign.end,
+                                  style: labelStyle.copyWith(
+                                      color: secondary,
                                       fontSize: 12,
-                                    ),
-                                  ),
-                                ]),
-                          ),
-
-                          const SizedBox(height: 15),
-
-                          // Toggle Principal / Familiar
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: notifire.getdarkwhitecolor,
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.06),
-                                  blurRadius: 15,
-                                  offset: const Offset(0, 5),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: GestureDetector(
-                                    onTap: () =>
-                                        setState(() => _isPrincipal = true),
-                                    child: AnimatedContainer(
-                                      duration:
-                                          const Duration(milliseconds: 300),
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 14),
-                                      decoration: BoxDecoration(
-                                        color: _isPrincipal
-                                            ? notifire.getorangeprimerycolor
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          'Usuario Principal',
-                                          style: GoogleFonts.sen(
-                                            color: _isPrincipal
-                                                ? Colors.white
-                                                : Colors.grey[700],
-                                            fontWeight: _isPrincipal
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: GestureDetector(
-                                    onTap: () =>
-                                        setState(() => _isPrincipal = false),
-                                    child: AnimatedContainer(
-                                      duration:
-                                          const Duration(milliseconds: 300),
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 14),
-                                      decoration: BoxDecoration(
-                                        color: !_isPrincipal
-                                            ? notifire.getorangeprimerycolor
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          'Usuario Familiar',
-                                          style: GoogleFonts.sen(
-                                            color: !_isPrincipal
-                                                ? Colors.white
-                                                : Colors.grey[700],
-                                            fontWeight: !_isPrincipal
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          SizedBox(height: height * 0.04),
-
-                          // Campo Correo
-                          LoginTxt.textField(
-                            notifire.getdarkscolor,
-                            notifire.getdarkscolor,
-                            notifire.getdarkscolor,
-                            "images/email.png",
-                            CustomStrings.emailhint,
-                            notifire.getdarkwhitecolor,
-                            fcUsuarioAcceso,
-                            focusUsuario,
-                          ),
-
-                          SizedBox(height: height * 0.025),
-
-                          // Campo Contraseña
-                          passwordTextField(
-                            notifire.getdarkscolor,
-                            notifire.getdarkscolor,
-                            notifire.getdarkscolor,
-                            "images/password.png",
-                            CustomStrings.passwordhint,
-                            notifire.getdarkwhitecolor,
-                            fcPassword,
-                            _isPasswordVisible,
-                            focusPassword,
-                          ),
-
-                          SizedBox(height: height * 0.02),
-
-                          // Olvidó contraseña + Usuario Familiar QR
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: GestureDetector(
-                                  onTap: () {
-                                    Navigator.push(
+                                      height: 16 / 12,
+                                      letterSpacing: 0.96,
+                                      fontWeight: FontWeight.w600))),
+                        ]),
+                        const SizedBox(height: 28),
+                        Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                                width: 32,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                    color: _amber,
+                                    borderRadius: BorderRadius.circular(2)))),
+                        const SizedBox(height: 10),
+                        Text('Qué bueno\ntenerte de vuelta.',
+                            style: GoogleFonts.manrope(
+                                fontSize: 34,
+                                height: 39 / 34,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -1.53,
+                                color: foreground)),
+                        const SizedBox(height: 10),
+                        Text(
+                            'Tus servicios, pagos y soporte.\nTodo en un solo lugar.',
+                            style: bodyStyle.copyWith(color: secondary)),
+                        const SizedBox(height: 26),
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                              color: surface,
+                              borderRadius: BorderRadius.circular(14)),
+                          child: Row(children: [
+                            _accountOption('Principal', true, foreground,
+                                background, secondary, labelStyle),
+                            _accountOption('Familiar', false, foreground,
+                                background, secondary, labelStyle),
+                          ]),
+                        ),
+                        const SizedBox(height: 24),
+                        _field(
+                            label: 'Usuario o correo electrónico',
+                            hint: 'Ingresa tu usuario',
+                            controller: _username,
+                            focusNode: _usernameFocus,
+                            labelStyle: labelStyle,
+                            bodyStyle: bodyStyle,
+                            secondary: secondary,
+                            border: border),
+                        const SizedBox(height: 18),
+                        _field(
+                            label: 'Contraseña',
+                            hint: 'Ingresa tu contraseña',
+                            controller: _password,
+                            focusNode: _passwordFocus,
+                            labelStyle: labelStyle,
+                            bodyStyle: bodyStyle,
+                            secondary: secondary,
+                            border: border,
+                            password: true),
+                        Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                                onPressed: _isLoading
+                                    ? null
+                                    : () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                            builder: (_) =>
+                                                const ForgotPassword())),
+                                style: TextButton.styleFrom(
+                                    foregroundColor: foreground,
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 14),
+                                    textStyle: labelStyle.copyWith(
+                                        decoration: TextDecoration.underline)),
+                                child:
+                                    const Text('¿Olvidaste tu contraseña?'))),
+                        const SizedBox(height: 10),
+                        ElevatedButton(
+                          onPressed: _isLoading ? null : _signIn,
+                          style: ElevatedButton.styleFrom(
+                              backgroundColor: _amber,
+                              foregroundColor: _ink,
+                              disabledBackgroundColor: _amber.withOpacity(0.6),
+                              disabledForegroundColor: _ink,
+                              elevation: 0,
+                              minimumSize: const Size.fromHeight(56),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
+                              textStyle: GoogleFonts.inter(
+                                  textStyle: bodyStyle,
+                                  fontSize: 16,
+                                  height: 20 / 16,
+                                  fontWeight: FontWeight.w700)),
+                          child: Row(children: [
+                            const Expanded(child: Text('Iniciar sesión')),
+                            if (_isLoading)
+                              const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: _ink))
+                            else
+                              const Icon(Icons.arrow_forward, size: 22),
+                          ]),
+                        ),
+                        if (_canUseBiometrics)
+                          TextButton.icon(
+                              onPressed: _isLoading ? null : _authenticate,
+                              icon: const Icon(Icons.fingerprint, size: 23),
+                              label: const Text('Ingresar con huella'),
+                              style: TextButton.styleFrom(
+                                  foregroundColor: foreground,
+                                  minimumSize: const Size.fromHeight(54),
+                                  textStyle: labelStyle))
+                        else
+                          const SizedBox(height: 24),
+                        Divider(height: 1, thickness: 1, color: border),
+                        const SizedBox(height: 12),
+                        Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: _isLoading
+                                  ? null
+                                  : () => Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                          builder: (context) =>
-                                              const QrCodeScanner()),
-                                    );
-                                  },
-                                  child: Text(
-                                    'QR Usuario Familiar',
-                                    style: GoogleFonts.sen(
-                                      color: notifire.isDark
-                                          ? notifire.getdarkscolor
-                                          : notifire.getorangeprimerycolor,
-                                      fontSize: 14,
-                                      decoration: notifire.isDark
-                                          ? TextDecoration.underline
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: SizedBox(width: width * 0.05),
-                              ),
-                              Expanded(
-                                child: GestureDetector(
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (context) =>
-                                            const ForgotPassword()),
-                                  ),
-                                  child: Text(
-                                    CustomStrings.forgotpassword,
-                                    style: GoogleFonts.sen(
-                                      color: notifire.isDark
-                                          ? notifire.getdarkscolor
-                                          : notifire.getorangeprimerycolor,
-                                      fontSize: 14,
-                                      decoration: notifire.isDark
-                                          ? TextDecoration.underline
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            ],
-                          ),
-
-                          SizedBox(height: height * 0.05),
-
-                          // Botón de login
-                          GestureDetector(
-                            onTap: _isLoading
-                                ? null
-                                : () {
-                                    if (fcUsuarioAcceso.text.isEmpty ||
-                                        fcPassword.text.isEmpty) {
-                                      CherryToast.warning(
-                                        backgroundColor: notifire.getbackcolor,
-                                        title: Text('Llene los campos vacíos',
-                                            style: TextStyle(
-                                                color: notifire.getdarkscolor)),
-                                        borderRadius: 8,
-                                      ).show(context);
-                                      return;
-                                    }
-                                    fetchLogin(
-                                      context,
-                                      fcUsuarioAcceso.text,
-                                      fcPassword.text,
-                                      _isPrincipal,
-                                      notifire.getbackcolor,
-                                      notifire.getdarkscolor,
-                                    );
-                                  },
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(vertical: 18),
-                              decoration: BoxDecoration(
-                                color: notifire.getorangeprimerycolor,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: notifire.getorangeprimerycolor
-                                        .withOpacity(0.4),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 6),
-                                  ),
-                                ],
-                              ),
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      height: 24,
-                                      width: 24,
-                                      child: Center(
-                                        child: CircularProgressIndicator(
-                                          color: Colors.white,
-                                          strokeWidth: 3,
-                                        ),
-                                      ),
-                                    )
-                                  : Text(
-                                      CustomStrings.login,
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.sen(
-                                        color: Colors.white,
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                            ),
-                          ),
-
-                          SizedBox(height: height * 0.025),
-
-                          // Huella biométrica (si aplica)
-                          if (_isBiometricSupported &&
-                              (fcUsuarioAccesoCache.isNotEmpty &&
-                                  fcPasswordCache.isNotEmpty))
-                            BiometricLoginButton(
-                              onTap: _authenticate,
-                              notifire: notifire,
-                            ),
-
-                          SizedBox(height: height * 0.06),
-                        ],
-                      ),
+                                          builder: (_) =>
+                                              const QrCodeScanner())),
+                              child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8),
+                                  child: Row(children: [
+                                    Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                            color: surface,
+                                            borderRadius:
+                                                BorderRadius.circular(12)),
+                                        child: Icon(Icons.qr_code_rounded,
+                                            size: 23, color: foreground)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          Text('¿Eres usuario familiar?',
+                                              style: labelStyle),
+                                          const SizedBox(height: 4),
+                                          Text('Ingresa escaneando tu QR',
+                                              style: bodyStyle.copyWith(
+                                                  fontSize: 13,
+                                                  height: 16 / 13,
+                                                  color: secondary)),
+                                        ])),
+                                    const SizedBox(width: 8),
+                                    Icon(Icons.chevron_right,
+                                        size: 18, color: foreground),
+                                  ])),
+                            )),
+                      ],
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
-        ));
-  }
-
-  Widget passwordTextField(
-    Color textclr,
-    Color hintclr,
-    Color borderclr,
-    String img,
-    String hinttext,
-    Color fillColor,
-    TextEditingController controller,
-    bool isPasswordVisible,
-    FocusNode? focusNode,
-  ) {
-    bool obscureText = !isPasswordVisible;
-
-    return Padding(
-      padding: EdgeInsets.symmetric(
-          horizontal: MediaQuery.of(context).size.width / 18),
-      child: Container(
-        color: Colors.transparent,
-        height: MediaQuery.of(context).size.height / 13,
-        child: TextField(
-          controller: controller,
-          autofocus: false,
-          obscureText: obscureText,
-          style: TextStyle(
-            fontSize: 15,
-            color: textclr,
-          ),
-          decoration: InputDecoration(
-            hintText: hinttext,
-            filled: true,
-            fillColor: fillColor,
-            suffixIcon: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _isPasswordVisible = !_isPasswordVisible;
-                });
-              },
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: MediaQuery.of(context).size.height / 50,
-                  horizontal: MediaQuery.of(context).size.height / 70,
-                ),
-                child: Image.asset(
-                  isPasswordVisible ? "images/show.png" : "images/oculto.png",
-                  color: notifire.getorangeprimerycolor,
-                  height: MediaQuery.of(context).size.height / 50,
-                ),
-              ),
-            ),
-            prefixIcon: Padding(
-              padding: EdgeInsets.symmetric(
-                vertical: MediaQuery.of(context).size.height / 100,
-                horizontal: MediaQuery.of(context).size.height / 70,
-              ),
-              child: Image.asset(
-                img,
-                height: MediaQuery.of(context).size.height / 30,
-              ),
-            ),
-            hintStyle: TextStyle(
-              color: hintclr,
-              fontSize: MediaQuery.of(context).size.height / 60,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: borderclr),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: Colors.grey.withOpacity(0.4)),
-              borderRadius: BorderRadius.circular(10),
             ),
           ),
         ),
@@ -520,20 +359,93 @@ class _LoginState extends State<Login> {
     );
   }
 
-  void _authenticate() async {
-    final authenticate = await LocalAuth.authenticate();
+  Widget _accountOption(String label, bool principal, Color foreground,
+      Color background, Color secondary, TextStyle style) {
+    final selected = _isPrincipal == principal;
+    return Expanded(
+        child: Semantics(
+            selected: selected,
+            child: TextButton(
+                onPressed: _isLoading
+                    ? null
+                    : () => setState(() => _isPrincipal = principal),
+                style: TextButton.styleFrom(
+                    backgroundColor: selected ? foreground : Colors.transparent,
+                    foregroundColor: selected ? background : secondary,
+                    minimumSize: const Size(0, 40),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                    textStyle: style),
+                child: Text(label))));
+  }
 
-    if (authenticate) {
-      fetchLogin(context, fcUsuarioAccesoCache, fcPasswordCache, _isPrincipal,
-          notifire.getbackcolor, notifire.getdarkscolor);
-    } else {
-      CherryToast.error(
-        backgroundColor: notifire.getbackcolor,
-        title: Text('Autenticación fallida',
-            style: TextStyle(color: notifire.getdarkscolor),
-            textAlign: TextAlign.start),
-        borderRadius: 5,
-      ).show(context);
-    }
+  Widget _field(
+      {required String label,
+      required String hint,
+      required TextEditingController controller,
+      required FocusNode focusNode,
+      required TextStyle labelStyle,
+      required TextStyle bodyStyle,
+      required Color secondary,
+      required Color border,
+      bool password = false}) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(label, style: labelStyle),
+      const SizedBox(height: 8),
+      TextField(
+        controller: controller,
+        focusNode: focusNode,
+        enabled: !_isLoading,
+        obscureText: password && !_isPasswordVisible,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType:
+            password ? TextInputType.visiblePassword : TextInputType.text,
+        textInputAction: password ? TextInputAction.done : TextInputAction.next,
+        onSubmitted: (_) {
+          if (password) {
+            _signIn();
+          } else {
+            _passwordFocus.requestFocus();
+          }
+        },
+        style: bodyStyle.copyWith(height: 1.2),
+        cursorColor: _amber,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: bodyStyle.copyWith(color: secondary, height: 1.2),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+          isDense: true,
+          filled: false,
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: border)),
+          enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: border)),
+          focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: _amber, width: 2)),
+          suffixIcon: password
+              ? IconButton(
+                  tooltip: _isPasswordVisible
+                      ? 'Ocultar contraseña'
+                      : 'Mostrar contraseña',
+                  onPressed: () =>
+                      setState(() => _isPasswordVisible = !_isPasswordVisible),
+                  icon: Icon(
+                      _isPasswordVisible
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      color: secondary,
+                      size: 22))
+              : null,
+        ),
+      ),
+    ]);
   }
 }

@@ -65,6 +65,7 @@ Future<void> fetchLogin(
 
     // Guardar usuario y contraseña en caché
     prefs.setString("UsuarioCache", fcUsuarioAcceso);
+    prefs.setBool("novanetPrimaryLogin", fbprincipal);
     prefs.setString("ContraseniaCache", fcPassword);
 
     final response = await http.get(Uri.parse(

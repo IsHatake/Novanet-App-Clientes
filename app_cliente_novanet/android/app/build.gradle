@@ -18,9 +18,29 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// SDK app credentials (not Tuya Cloud Access ID/Secret). Keep this file local.
+def tuyaProperties = new Properties()
+def tuyaPropertiesFile = rootProject.file('tuya.properties')
+if (tuyaPropertiesFile.exists()) {
+    tuyaPropertiesFile.withInputStream { tuyaProperties.load(it) }
+}
+def tuyaString = { name ->
+    groovy.json.JsonOutput.toJson(tuyaProperties.getProperty(name, '').trim())
+}
+
 android {
     compileSdkVersion 36
     namespace "com.prestaditonovanet.novanet"
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    packagingOptions {
+        pickFirst 'lib/*/libc++_shared.so'
+        pickFirst 'lib/*/libyuv.so'
+        pickFirst 'lib/*/libopenh264.so'
+    }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -38,10 +58,16 @@ android {
 
     defaultConfig {
         applicationId "com.prestaditonovanet.novanet"
-        minSdkVersion flutter.minSdkVersion
+        minSdkVersion Math.max(flutter.minSdkVersion, 23)
         targetSdkVersion 36
         versionCode 33
         versionName "2.11.1"
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'TUYA_APP_KEY', tuyaString('appKey')
+        buildConfigField 'String', 'TUYA_APP_SECRET', tuyaString('appSecret')
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
     }
 
     signingConfigs {
@@ -62,6 +88,21 @@ android {
     }
 }
 
+configurations.configureEach {
+    exclude group: 'com.thingclips.smart', module: 'thingsmart-modularCampAnno'
+}
+
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+    implementation files('libs/security-algorithm-1.0.0-beta.aar')
+    implementation 'com.alibaba:fastjson:1.1.67.android'
+    implementation 'com.squareup.okhttp3:okhttp-urlconnection:3.14.9'
+    implementation 'com.thingclips.smart:thingsmart:7.11.0'
+    implementation 'com.thingclips.smart:thingsmart-ipcsdk:7.11.1'
+    // IPC 7.11.1 loads MicroService through its MediaPipe bridge at runtime.
+    implementation 'com.thingclips.smart:thingsmart-framework:7.9.6.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }

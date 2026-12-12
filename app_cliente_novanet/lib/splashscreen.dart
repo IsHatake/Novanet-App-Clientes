@@ -19,9 +19,11 @@ class Splashscreen extends StatefulWidget {
 
 class _SplashscreenState extends State<Splashscreen> {
   late ColorNotifire notifire;
+  Timer? _navigationTimer;
 
   getdarkmodepreviousstate() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     bool? previusstate = prefs.getBool("setIsDark");
     if (previusstate == null) {
       notifire.setIsDark = false;
@@ -34,7 +36,7 @@ class _SplashscreenState extends State<Splashscreen> {
   void initState() {
     super.initState();
     getdarkmodepreviousstate();
-    Timer(
+    _navigationTimer = Timer(
       const Duration(seconds: 3),
       () => Navigator.pushReplacement(
         context,
@@ -43,6 +45,12 @@ class _SplashscreenState extends State<Splashscreen> {
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _navigationTimer?.cancel();
+    super.dispose();
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ui';
+import 'package:app_cliente_novanet/screens/tuya_auth_screen.dart';
 import 'package:app_cliente_novanet/screens/monitoreo_camarasscreen.dart';
 import 'package:app_cliente_novanet/screens/publicidad_productos_widget.dart';
 import 'package:app_cliente_novanet/screens/qrgenerator.dart';
@@ -279,7 +280,34 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
         child: Column(
           children: [
             _buildHeader(height, width),
+             Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Card(
+                color: notifire.getbackcolor,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(color: notifire.getorangeprimerycolor.withOpacity(0.2)),
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  leading: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: notifire.getorangeprimerycolor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(Icons.home_outlined, color: notifire.getorangeprimerycolor),
+                  ),
+                  title: Text('Hogar inteligente', style: TextStyle(color: notifire.getdarkscolor, fontFamily: 'Gilroy Heavy', fontSize: 16)),
+                  subtitle: Text('Administra tus dispositivos', style: TextStyle(color: notifire.getdarkscolor, fontFamily: 'Gilroy Medium', fontSize: 13)),
+                  trailing: Icon(Icons.chevron_right, color: notifire.getdarkscolor),
+                  onTap: () => Navigator.pushNamed(context, TuyaAuthScreen.routeName),
+                ),
+              ),
+            ),
             _buildServiceSection(height, width),
+           
             const PagosPage(),
           ],
         ),
