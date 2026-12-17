@@ -1,0 +1,1002 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:cherry_toast/cherry_toast.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_ml_kit/google_ml_kit.dart';
+import 'package:http/http.dart' as http;
+import '../api.dart';
+import '../utils/colornotifire.dart';
+import 'deposito_components.dart';
+
+class DepositoModel {
+  String pcIdentidad;
+  String pcNombreCliente;
+  String pcTelefonoCliente;
+  double pnValordelDeposito;
+  File? pcArchivo;
+  String pcComentarioCliente;
+  String pcIP;
+  String? pcNombreArchivo;
+
+  DepositoModel({
+    required this.pcIdentidad,
+    required this.pcNombreCliente,
+    required this.pcTelefonoCliente,
+    required this.pnValordelDeposito,
+    required this.pcArchivo,
+    required this.pcComentarioCliente,
+    required this.pcIP,
+    this.pcNombreArchivo,
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'pcIdentidad': pcIdentidad,
+      'pcNombreCliente': pcNombreCliente,
+      'pcTelefonoCliente': pcTelefonoCliente,
+      'pnValordelDeposito': pnValordelDeposito,
+      'pcArchivo': pcArchivo,
+      'pcComentarioCliente': pcComentarioCliente,
+      'pcIP': pcIP,
+      'pcNombreArchivo': pcNombreArchivo,
+    };
+  }
+}
+
+class RegistroDepositoScreen extends StatefulWidget {
+  final ColorNotifire notifire;
+  final http.Client? client;
+  final Future<File?> Function()? pickImage;
+  final Future<RecognizedText> Function(File)? readText;
+  const RegistroDepositoScreen(
+      {Key? key,
+      required this.notifire,
+      this.client,
+      this.pickImage,
+      this.readText})
+      : super(key: key);
+  @override
+  State<RegistroDepositoScreen> createState() => _RegistroDepositoScreenState();
+}
+
+class _RegistroDepositoScreenState extends State<RegistroDepositoScreen> {
+  File? _image;
+  late final http.Client _client;
+  final _formKey = GlobalKey<FormState>();
+  final _montoController = TextEditingController();
+  final _identidadController = TextEditingController();
+  final _nombreClienteController = TextEditingController();
+  final _telefonoController = TextEditingController();
+  final _comentarioController = TextEditingController();
+  final _amountFocus = FocusNode();
+  final _amountKey = GlobalKey();
+  bool identidad = true;
+  bool _nameLocked = false;
+  bool _reading = false, _sending = false, _sent = false;
+  String pcIP = '';
+  String? pcNombreArchivo;
+  String? _error;
+  String? _imageError;
+  final List<TextLine> _detectedTextLines = [];
+  bool _showManualSelection = false;
+  String? _selectedMontoText;
+  ColorNotifire get _colors => widget.notifire;
+
+  @override
+  void initState() {
+    super.initState();
+    _client = widget.client ?? http.Client();
+    setDatos();
+    _getIPAddress().then((ip) {
+      if (mounted) pcIP = ip;
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _montoController,
+      _identidadController,
+      _nombreClienteController,
+      _telefonoController,
+      _comentarioController
+    ]) {
+      controller.dispose();
+    }
+    _amountFocus.dispose();
+    if (widget.client == null) _client.close();
+    super.dispose();
+  }
+
+  Future<String> _getIPAddress() async {
+    try {
+      final response = await _client
+          .get(Uri.parse('https://api.ipify.org?format=json'))
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        return (jsonDecode(response.body) as Map)['ip']?.toString() ?? '';
+      }
+    } catch (_) {/* An IP lookup failure must not block the form. */}
+    return '';
+  }
+
+  Future<void> setDatos() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _identidadController.text = prefs.getString('fcIdentidad') ?? '';
+      _nombreClienteController.text = prefs.getString('fcNombreUsuario') ?? '';
+      _telefonoController.text = prefs.getString('fcTelefono') ?? '';
+      identidad = _identidadController.text.isEmpty;
+      _nameLocked = _nombreClienteController.text.isNotEmpty;
+    });
+  }
+
+  double? _amount(String text) =>
+      double.tryParse(text.replaceAll(',', '').trim());
+  Future<void> sendDatos() async {
+    if (_sending || _reading) return;
+    FocusScope.of(context).unfocus();
+    final valid = _formKey.currentState!.validate();
+    setState(() {
+      _imageError =
+          _image == null ? 'Agrega el comprobante de tu depósito.' : null;
+      _error = null;
+    });
+    if (!valid || _image == null) return;
+    setState(() => _sending = true);
+    try {
+      final date = DateTime.now();
+      final extension = _image!.path.split('.').last;
+      final filename =
+          '${date.year}-${date.month}-${date.day}_${date.hour}-${date.minute}_${_nombreClienteController.text}.$extension';
+      final model = DepositoModel(
+          pcIdentidad: _identidadController.text.trim(),
+          pcNombreCliente: _nombreClienteController.text.trim(),
+          pcTelefonoCliente: _telefonoController.text.trim(),
+          pnValordelDeposito: _amount(_montoController.text)!,
+          pcArchivo: _image,
+          pcComentarioCliente: _comentarioController.text.trim(),
+          pcIP: pcIP,
+          pcNombreArchivo: filename);
+      final bytes = await _image!.readAsBytes();
+      final response = await _client
+          .post(Uri.parse('${apiUrl}Servicio/SubirComprobanteDeposito'),
+              headers: {
+                'Content-Type': 'application/json; charset=UTF-8',
+                'Accept': 'application/json'
+              },
+              body: jsonEncode(
+                  {...model.toJson(), 'pcArchivo': base64Encode(bytes)}))
+          .timeout(const Duration(seconds: 30));
+      if (!mounted) return;
+      if (response.statusCode == 200) {
+        setState(() {
+          _sent = true;
+          pcNombreArchivo = _image!.path.split(RegExp(r'[/\\]')).last;
+        });
+      } else {
+        setState(() => _error =
+            'No se pudo registrar el comprobante. Vuelve a intentarlo.');
+      }
+    } on TimeoutException {
+      if (mounted) {
+        setState(() => _error =
+            'No pudimos confirmar el envío. Revisa tus pagos antes de reintentar.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            'No se pudo enviar el comprobante. Revisa tu conexión e inténtalo de nuevo.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _pickImage() async {
+    if (_reading || _sending) return;
+    try {
+      final file = widget.pickImage != null
+          ? await widget.pickImage!()
+          : await ImagePicker()
+              .pickImage(source: ImageSource.gallery)
+              .then((image) => image == null ? null : File(image.path));
+      if (file == null || !mounted) return;
+      setState(() {
+        _image = file;
+        _montoController.clear();
+        _reading = true;
+        _imageError = null;
+        _showManualSelection = false;
+        _selectedMontoText = null;
+        _detectedTextLines.clear();
+      });
+      await _extractTextFromImage();
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _imageError = 'No se pudo abrir la imagen. Inténtalo de nuevo.');
+      }
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  Future<void> _extractTextFromImage() async {
+    if (_image == null) return;
+
+    final inputImage = InputImage.fromFile(_image!);
+    final textRecognizer =
+        widget.readText == null ? GoogleMlKit.vision.textRecognizer() : null;
+
+    try {
+      final recognizedText = widget.readText != null
+          ? await widget.readText!(_image!)
+          : await textRecognizer!.processImage(inputImage);
+      if (!mounted) return;
+
+      // Guardar todas las líneas detectadas para selección manual
+      _detectedTextLines.clear();
+      for (TextBlock block in recognizedText.blocks) {
+        _detectedTextLines.addAll(block.lines);
+      }
+
+      // Lista de candidatos a monto
+      List<MontoCandidate> montoCandidates = [];
+
+      // Palabras clave específicas para Lempiras
+      final montoKeywords = [
+        'monto',
+        'deposito',
+        'depositado',
+        'total',
+        'importe',
+        'valor',
+        'cantidad',
+        'pago',
+        'transferencia',
+        'abono',
+        'depósito',
+        'lps',
+        'hnl',
+        'lempiras',
+        'l.',
+        'monto total',
+        'total a pagar',
+        'valor del depósito'
+      ];
+
+      // SOLO patrones para Lempiras
+      final lempiraPatterns = [
+        // Formato Honduras: LPS 1,000.00 o L. 1,000.00
+        RegExp(r'(?:LPS?|L\.?)\s*[\d,]+\.?\d{0,2}', caseSensitive: false),
+        // Números con comas y puntos (asumimos que son Lempiras)
+        RegExp(r'\b\d{1,3}(?:,\d{3})*(?:\.\d{2})?\b'),
+        // Números grandes sin formato
+        RegExp(r'\b\d{4,}\b'),
+      ];
+
+      String fullText = '';
+
+      // Procesar todo el texto
+      for (TextBlock block in recognizedText.blocks) {
+        for (TextLine line in block.lines) {
+          fullText += '${line.text}\n';
+
+          final text = line.text.toLowerCase().trim();
+
+          // 1. Buscar con patrones de Lempiras
+          for (var pattern in lempiraPatterns) {
+            final matches = pattern.allMatches(line.text);
+            for (var match in matches) {
+              final rawNumber = match.group(0)!;
+              final cleanNumber = _cleanMonetaryString(rawNumber);
+              if (cleanNumber.isNotEmpty) {
+                final value = double.tryParse(cleanNumber.replaceAll(',', ''));
+                if (value != null && value > 0 && value <= 50000) {
+                  // Calcular confianza
+                  double confidence = 0.8;
+                  if (pattern == lempiraPatterns[0]) {
+                    confidence = 0.95; // Alto para formatos con LPS/L.
+                  }
+
+                  montoCandidates.add(MontoCandidate(
+                    value: value,
+                    rawText: rawNumber,
+                    confidence: confidence,
+                    reason: 'formato_lempiras',
+                    line: line,
+                  ));
+                }
+              }
+            }
+          }
+
+          // 2. Buscar líneas con palabras clave
+          for (String keyword in montoKeywords) {
+            if (text.contains(keyword)) {
+              // Buscar números en la misma línea
+              _findNumbersInLine(line.text, montoCandidates, keyword, line);
+            }
+          }
+        }
+      }
+
+      // 3. Buscar patrones contextuales específicos
+      final contextualPatterns = [
+        RegExp(
+            r'(?:total|monto|importe)[:\s]+(?:LPS?|L\.?)?\s*([\d,]+\.?\d{0,2})',
+            caseSensitive: false),
+      ];
+
+      for (var pattern in contextualPatterns) {
+        final matches = pattern.allMatches(fullText);
+        for (var match in matches) {
+          if (match.groupCount >= 1) {
+            final numberStr = match.group(1)!;
+            final cleanNumber = _cleanMonetaryString(numberStr);
+            final value = double.tryParse(cleanNumber.replaceAll(',', ''));
+
+            if (value != null && value > 0) {
+              montoCandidates.add(MontoCandidate(
+                value: value,
+                rawText: numberStr,
+                confidence: 0.9,
+                reason: 'patron_contextual',
+                line: recognizedText.blocks.first.lines.first,
+              ));
+            }
+          }
+        }
+      }
+
+      // 4. Filtrar y ordenar candidatos
+      if (montoCandidates.isEmpty) {
+        _showManualMontoSelection();
+        return;
+      }
+
+      // Eliminar duplicados
+      montoCandidates = _removeDuplicateCandidates(montoCandidates);
+
+      // Ordenar por confianza
+      montoCandidates.sort((a, b) {
+        int confidenceCompare = b.confidence.compareTo(a.confidence);
+        if (confidenceCompare != 0) return confidenceCompare;
+        return _calculateRealismScore(b.value)
+            .compareTo(_calculateRealismScore(a.value));
+      });
+
+      // Filtrar candidatos válidos
+      final validCandidates = montoCandidates
+          .where((c) => c.value <= 50000 && c.value >= 1)
+          .toList();
+
+      if (validCandidates.isEmpty) {
+        _showManualMontoSelection();
+        return;
+      }
+
+      // Mostrar selección si hay ambigüedad
+      final highConfidenceCandidates =
+          validCandidates.where((c) => c.confidence >= 0.8).toList();
+      final hasAmbiguity =
+          highConfidenceCandidates.length > 1 || validCandidates.length > 2;
+
+      if (hasAmbiguity) {
+        _showMultipleOptionsSelection(validCandidates);
+        return;
+      }
+
+      // Usar el mejor candidato
+      final bestCandidate = validCandidates.first;
+      if (validCandidates.length > 1) {
+        final secondCandidate = validCandidates[1];
+        final confidenceGap =
+            bestCandidate.confidence - secondCandidate.confidence;
+        if (confidenceGap < 0.2) {
+          _showMultipleOptionsSelection(validCandidates);
+          return;
+        }
+      }
+
+      // Caso ideal: un solo candidato claro
+      final montoTexto = _formatMonetaryOutput(bestCandidate.value);
+      setState(() {
+        _montoController.text = montoTexto;
+        _showManualSelection = false;
+      });
+
+      _showExtractionFeedback(bestCandidate, montoCandidates.length);
+    } catch (e) {
+      if (!mounted) return;
+      if (kDebugMode) {
+        print("Error OCR: $e");
+      }
+      CherryToast.error(
+        title: const Text('Error al procesar imagen'),
+        backgroundColor: widget.notifire.getbackcolor,
+      ).show(context);
+    } finally {
+      await textRecognizer?.close();
+    }
+  }
+
+  // Función para buscar números en la misma línea
+  void _findNumbersInLine(String lineText, List<MontoCandidate> candidates,
+      String keyword, TextLine line) {
+    // Buscar solo números puros o con formato Lempira
+    final numberPatterns = [
+      RegExp(r'(?:LPS?|L\.?)\s*[\d,]+\.?\d{0,2}', caseSensitive: false),
+      RegExp(r'[\d,]+\.?\d{0,2}'),
+    ];
+
+    for (var pattern in numberPatterns) {
+      final matches = pattern.allMatches(lineText);
+      for (var match in matches) {
+        final numStr = match.group(0)!;
+        final cleanNum = _cleanMonetaryString(numStr);
+        final numValue = double.tryParse(cleanNum.replaceAll(',', ''));
+
+        if (numValue != null && numValue > 0) {
+          // Calcular distancia al keyword
+          final textLower = lineText.toLowerCase();
+          final keywordIndex = textLower.indexOf(keyword);
+          final numberIndex = textLower.indexOf(numStr);
+          final distance = (keywordIndex - numberIndex).abs();
+
+          double confidence = 0.7 / (1 + distance / 20);
+          if (distance < 10) confidence = 0.85;
+
+          // Aumentar confianza si es formato Lempira
+          if (pattern == numberPatterns[0]) {
+            confidence = 0.9;
+          }
+
+          candidates.add(MontoCandidate(
+            value: numValue,
+            rawText: numStr,
+            confidence: confidence,
+            reason: 'keyword_cercana: $keyword',
+            line: line,
+          ));
+        }
+      }
+    }
+  }
+
+  // Eliminar candidatos duplicados (valores muy cercanos)
+  List<MontoCandidate> _removeDuplicateCandidates(
+      List<MontoCandidate> candidates) {
+    List<MontoCandidate> uniqueCandidates = [];
+
+    for (var candidate in candidates) {
+      bool isDuplicate = uniqueCandidates.any((existing) =>
+              (existing.value - candidate.value).abs() <
+              0.01 // Menos de 1 centavo de diferencia
+          );
+
+      if (!isDuplicate) {
+        uniqueCandidates.add(candidate);
+      }
+    }
+
+    return uniqueCandidates;
+  }
+
+  // Calcular score de realismo (montos más comunes en depósitos)
+  double _calculateRealismScore(double value) {
+    // Los depósitos típicos están en estos rangos
+    if (value >= 100 && value <= 10000) return 1.0;
+    if (value >= 50 && value <= 500) return 0.8;
+    if (value >= 10 && value <= 49) return 0.6;
+    if (value > 10000 && value <= 50000) return 0.7;
+    return 0.3; // Montos muy pequeños o muy grandes son menos probables
+  }
+
+  String _cleanMonetaryString(String input) {
+    // Limpiar cadena monetaria manteniendo el formato correcto
+    String cleaned = input
+        .replaceAll(
+            RegExp(r'[^\d.,]'), '') // Mantener solo números, punto y coma
+        .replaceAllMapped(RegExp(r'\.(\d{3})'), (m) => m[1]!) // .000 -> 000
+        .replaceAllMapped(RegExp(r',(\d{3})'),
+            (m) => m[1]!); // ,000 -> 000 (para formato europeo)
+
+    // Si termina con .00 o ,00, mantener como está
+    if (cleaned.endsWith('.00') || cleaned.endsWith(',00')) {
+      return cleaned;
+    }
+
+    return cleaned;
+  }
+
+  String _formatMonetaryOutput(double value) {
+    final formatter = NumberFormat('#,##0.00', 'en_US');
+    return formatter.format(value);
+  }
+
+  void _editAmount() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _amountFocus.requestFocus();
+      final target = _amountKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target,
+            duration: const Duration(milliseconds: 250), alignment: 0.3);
+      }
+    });
+  }
+
+  Future<void> _showMultipleOptionsSelection(
+      List<MontoCandidate> candidates) async {
+    if (!mounted) return;
+    setState(() => _showManualSelection = true);
+    final selected = await showDialog<DepositAmountOption>(
+        context: context,
+        builder: (dialogContext) => DepositAmountDialog(
+            colors: _colors,
+            options: candidates
+                .map((candidate) =>
+                    DepositAmountOption(candidate.value, candidate.line.text))
+                .toList(),
+            detectedText:
+                _detectedTextLines.map((line) => line.text).join('\n'),
+            format: _formatMonetaryOutput,
+            onManual: () {
+              Navigator.pop(dialogContext);
+              _editAmount();
+            }));
+    if (!mounted || selected == null) return;
+    setState(() {
+      _montoController.text = _formatMonetaryOutput(selected.value);
+      _selectedMontoText = selected.source;
+      _showManualSelection = false;
+    });
+  }
+
+  void _showManualMontoSelection() {
+    if (!mounted) return;
+    setState(() => _showManualSelection = true);
+    if (_detectedTextLines.isEmpty) {
+      _editAmount();
+      return;
+    }
+    showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AnimatedBuilder(
+            animation: _colors,
+            builder: (_, __) => Dialog(
+                backgroundColor: _colors.surfaceColor,
+                insetPadding: const EdgeInsets.all(20),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24)),
+                child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: 500,
+                        maxHeight:
+                            MediaQuery.sizeOf(dialogContext).height * 0.85),
+                    child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(children: [
+                                Expanded(
+                                    child: Text('Texto detectado',
+                                        style:
+                                            depositTitle(_colors, size: 22))),
+                                IconButton(
+                                    tooltip: 'Cerrar',
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext),
+                                    icon: Icon(Icons.close,
+                                        color: _colors.iconColor))
+                              ]),
+                              const SizedBox(height: 16),
+                              Text(
+                                  'Toca la línea que contiene el monto de tu depósito.',
+                                  style: depositText(_colors,
+                                      color: _colors.secondaryTextColor)),
+                              const SizedBox(height: 16),
+                              for (final line in _detectedTextLines)
+                                Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: OutlinedButton(
+                                        onPressed: () {
+                                          Navigator.pop(dialogContext);
+                                          _processManualSelection(line.text);
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                            alignment: Alignment.centerLeft,
+                                            padding: const EdgeInsets.all(14),
+                                            side: BorderSide(
+                                                color: _colors.borderColor)),
+                                        child: Text(line.text,
+                                            style: depositText(_colors)))),
+                              TextButton(
+                                  onPressed: () {
+                                    Navigator.pop(dialogContext);
+                                    _editAmount();
+                                  },
+                                  child: Text('Ingresar otro monto',
+                                      style: depositText(_colors,
+                                          color: _colors.linkColor))),
+                            ]))))));
+  }
+
+  void _processManualSelection(String selectedText) {
+    final matches = RegExp(r'[\d,]+\.?\d{0,2}').allMatches(selectedText);
+    final values = <double>{};
+    for (final match in matches) {
+      final value = double.tryParse(
+          _cleanMonetaryString(match.group(0)!).replaceAll(',', ''));
+      if (value != null && value > 0 && value.isFinite) values.add(value);
+    }
+    if (values.length == 1) {
+      setState(() {
+        _montoController.text = _formatMonetaryOutput(values.first);
+        _selectedMontoText = selectedText;
+        _showManualSelection = false;
+      });
+    } else {
+      _editAmount();
+    }
+  }
+
+  void _showExtractionFeedback(MontoCandidate candidate, int totalCandidates) {
+    if (!mounted) return;
+    setState(() => _selectedMontoText = candidate.line.text);
+  }
+
+  String? _validateAmount(String? value) {
+    final text = value?.trim() ?? '';
+    final amount = _amount(text);
+    if (text.isEmpty) return 'Ingresa el monto de tu depósito.';
+    if (!RegExp(r'^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$').hasMatch(text) ||
+        amount == null ||
+        !amount.isFinite ||
+        amount <= 0) {
+      return 'Ingresa un monto válido mayor que cero (ej.: 1,500.00).';
+    }
+    return null;
+  }
+
+  InputDecoration _input(String hint, {bool locked = false}) {
+    final border = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: _colors.borderColor));
+    return InputDecoration(
+        hintText: hint,
+        hintStyle: depositText(_colors, color: _colors.secondaryTextColor),
+        filled: true,
+        fillColor: _colors.surfaceColor,
+        border: border,
+        enabledBorder: border,
+        disabledBorder: border,
+        focusedBorder: border.copyWith(
+            borderSide: BorderSide(color: _colors.accentColor, width: 1.5)),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        errorMaxLines: 3,
+        suffixIcon: locked
+            ? Icon(Icons.lock_outline,
+                size: 18, color: _colors.secondaryTextColor)
+            : null);
+  }
+
+  Widget _field(String label, TextEditingController controller,
+          {bool locked = false,
+          TextInputType? keyboard,
+          String? Function(String?)? validator,
+          String? hint,
+          int lines = 1}) =>
+      Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label,
+                style: depositText(_colors,
+                    size: 12, color: _colors.secondaryTextColor)),
+            const SizedBox(height: 8),
+            TextFormField(
+                controller: controller,
+                readOnly: locked || _sending,
+                keyboardType: keyboard,
+                maxLines: lines,
+                style: depositText(_colors,
+                    color: locked
+                        ? _colors.secondaryTextColor
+                        : _colors.textColor),
+                cursorColor: _colors.accentColor,
+                decoration: _input(hint ?? label, locked: locked),
+                validator: validator),
+          ]));
+  Widget _section(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Text(text, style: depositText(_colors, weight: FontWeight.w700)));
+  Widget _receipt() => DepositPanel(
+      colors: _colors,
+      child: Column(children: [
+        if (_image == null) ...[
+          Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                  color: _colors.getpurplcolor,
+                  borderRadius: BorderRadius.circular(16)),
+              child: Icon(Icons.add_photo_alternate_outlined,
+                  color: _colors.linkColor, size: 26)),
+          const SizedBox(height: 14),
+          Text('Agrega tu comprobante',
+              textAlign: TextAlign.center,
+              style: depositText(_colors, size: 16, weight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          Text('Usa una imagen completa y legible.',
+              textAlign: TextAlign.center,
+              style: depositText(_colors,
+                  size: 12, color: _colors.secondaryTextColor)),
+        ] else ...[
+          ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(_image!,
+                  height: 180,
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Icon(Icons.receipt_long_outlined,
+                          size: 48, color: _colors.iconColor)))),
+          const SizedBox(height: 12),
+          Text(_image!.path.split(RegExp(r'[/\\]')).last,
+              textAlign: TextAlign.center,
+              style: depositText(_colors,
+                  size: 12, color: _colors.secondaryTextColor)),
+        ],
+        const SizedBox(height: 14),
+        SizedBox(
+            width: double.infinity,
+            child: DepositButton(
+                colors: _colors,
+                label: _reading
+                    ? 'Leyendo comprobante…'
+                    : _image == null
+                        ? 'Seleccionar imagen'
+                        : 'Cambiar imagen',
+                busy: _reading,
+                onPressed: _sending ? null : _pickImage)),
+        if (_image != null && !_reading)
+          TextButton(
+              onPressed: _sending
+                  ? null
+                  : () => setState(() {
+                        _image = null;
+                        _selectedMontoText = null;
+                        _showManualSelection = false;
+                        _detectedTextLines.clear();
+                      }),
+              child: Text('Quitar imagen',
+                  style: depositText(_colors,
+                      size: 12, color: _colors.linkColor))),
+      ]));
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: _colors,
+      builder: (context, _) => PopScope(
+          canPop: !_sending,
+          child: Scaffold(
+              backgroundColor: _colors.backgroundColor,
+              appBar: _sent
+                  ? null
+                  : AppBar(
+                      elevation: 0,
+                      scrolledUnderElevation: 0,
+                      backgroundColor: _colors.backgroundColor,
+                      foregroundColor: _colors.textColor,
+                      title: Text('Registrar depósito',
+                          style: depositTitle(_colors, size: 18)),
+                      leading: _sending ? const SizedBox() : null,
+                centerTitle: false),
+              body: SafeArea(
+                  child: _sent
+                      ? DepositSuccess(
+                          colors: _colors,
+                          amount: _formatMonetaryOutput(
+                              _amount(_montoController.text)!),
+                          filename: pcNombreArchivo ?? '',
+                          onReturn: () => Navigator.pop(context))
+                      : SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+                          child: Center(
+                              child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 600),
+                                  child: Form(
+                                      key: _formKey,
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Text('Tu pago, en un paso.',
+                                                style: depositTitle(_colors,
+                                                    size: 28)),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                                'Adjunta tu comprobante y confirma los datos de tu depósito.',
+                                                style: depositText(_colors,
+                                                    color: _colors
+                                                        .secondaryTextColor)),
+                                            const SizedBox(height: 28),
+                                            _section('01  Comprobante de pago'),
+                                            _receipt(),
+                                            if (_imageError != null)
+                                              Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          top: 10),
+                                                  child: Semantics(
+                                                      liveRegion: true,
+                                                      child: Text(_imageError!,
+                                                          style: depositText(
+                                                              _colors,
+                                                              size: 12)))),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                                'Te ayudamos a encontrar el monto. Revísalo antes de enviar.',
+                                                style: depositText(_colors,
+                                                    size: 12,
+                                                    color: _colors
+                                                        .secondaryTextColor)),
+                                            const SizedBox(height: 28),
+                                            _section('02  Monto del depósito'),
+                                            TextFormField(
+                                                key: _amountKey,
+                                                controller: _montoController,
+                                                focusNode: _amountFocus,
+                                                readOnly: _sending,
+                                                keyboardType:
+                                                    const TextInputType.numberWithOptions(
+                                                        decimal: true),
+                                                inputFormatters: [
+                                                  FilteringTextInputFormatter
+                                                      .allow(RegExp(r'[0-9.,]'))
+                                                ],
+                                                cursorColor:
+                                                    _colors.accentColor,
+                                                style: depositTitle(_colors,
+                                                    size: 30),
+                                                decoration: _input('0.00').copyWith(
+                                                    contentPadding:
+                                                        const EdgeInsets.all(
+                                                            18),
+                                                    prefixIcon: Padding(
+                                                        padding:
+                                                            const EdgeInsets.only(
+                                                                left: 18,
+                                                                right: 10),
+                                                        child: Text('L',
+                                                            style: depositText(
+                                                                _colors,
+                                                                size: 26,
+                                                                weight: FontWeight.w700,
+                                                                color: _colors.linkColor))),
+                                                    prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0)),
+                                                validator: _validateAmount),
+                                            const SizedBox(height: 10),
+                                            Text(
+                                                'Ingresa el monto en lempiras o usa el detectado en la imagen.',
+                                                style: depositText(_colors,
+                                                    size: 12,
+                                                    color: _colors
+                                                        .secondaryTextColor)),
+                                            if (_selectedMontoText != null)
+                                              Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          top: 8),
+                                                  child: Text(
+                                                      'Monto sugerido desde el comprobante. Confírmalo antes de enviar.',
+                                                      style: depositText(
+                                                          _colors,
+                                                          size: 12,
+                                                          color: _colors
+                                                              .secondaryTextColor))),
+                                            if (_showManualSelection &&
+                                                _image != null &&
+                                                !_reading)
+                                              TextButton(
+                                                  onPressed:
+                                                      _showManualMontoSelection,
+                                                  child: Text(
+                                                      'Revisar texto detectado',
+                                                      style: depositText(
+                                                          _colors,
+                                                          size: 12,
+                                                          color: _colors
+                                                              .linkColor))),
+                                            const SizedBox(height: 28),
+                                            _section('03  Tus datos'),
+                                            _field('Nombre',
+                                                _nombreClienteController,
+                                                locked: _nombreClienteController
+                                                    .text.isNotEmpty,
+                                                validator: (value) =>
+                                                    value == null ||
+                                                            value.trim().isEmpty
+                                                        ? 'Ingresa tu nombre.'
+                                                        : null),
+                                            _field('Identidad',
+                                                _identidadController,
+                                                locked: !identidad,
+                                                keyboard: TextInputType.number,
+                                                validator: (value) => value ==
+                                                            null ||
+                                                        value.trim().isEmpty
+                                                    ? 'Ingresa tu identidad.'
+                                                    : null),
+                                            _field('Número de teléfono',
+                                                _telefonoController,
+                                                keyboard: TextInputType.phone,
+                                                validator: (value) =>
+                                                    value == null ||
+                                                            value.trim().isEmpty
+                                                        ? 'Ingresa tu teléfono.'
+                                                        : null),
+                                            _field('Comentario · opcional',
+                                                _comentarioController,
+                                                lines: 3,
+                                                keyboard:
+                                                    TextInputType.multiline,
+                                                hint:
+                                                    'Agrega un detalle sobre tu depósito…'),
+                                            if (_error != null)
+                                              Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          bottom: 16),
+                                                  child: Semantics(
+                                                      liveRegion: true,
+                                                      child: Text(_error!,
+                                                          style: depositText(
+                                                              _colors)))),
+                                            const SizedBox(height: 8),
+                                            DepositButton(
+                                                colors: _colors,
+                                                label: _sending
+                                                    ? 'Enviando comprobante…'
+                                                    : 'Registrar depósito',
+                                                busy: _sending,
+                                                onPressed: _reading
+                                                    ? null
+                                                    : sendDatos),
+                                            const SizedBox(height: 24),
+                                            Text(
+                                                'El registro envía tu comprobante; no confirma la aplicación del pago.',
+                                                textAlign: TextAlign.center,
+                                                style: depositText(_colors,
+                                                    size: 12,
+                                                    color: _colors
+                                                        .secondaryTextColor)),
+                                          ])))))))));
+}
+
+class MontoCandidate {
+  final double value;
+  final String rawText;
+  final double confidence;
+  final String reason;
+  final TextLine line;
+  MontoCandidate(
+      {required this.value,
+      required this.rawText,
+      required this.confidence,
+      required this.reason,
+      required this.line});
+}

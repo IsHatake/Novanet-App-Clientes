@@ -115,12 +115,13 @@ Future<void> fetchLogin(
             }
           }
 
-          // Navegar al Home
-          Navigator.pushReplacement(
+          // La sesión autenticada comienza con el Home como raíz.
+          Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
               builder: (context) => Home(fbprincipal: fbprincipal),
             ),
+            (route) => false,
           );
         } else {
           // Credenciales inválidas

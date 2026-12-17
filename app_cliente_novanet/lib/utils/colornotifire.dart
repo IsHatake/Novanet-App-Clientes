@@ -11,6 +11,16 @@ class ColorNotifire with ChangeNotifier {
 
   get getIsDark => isDark;
 
+  // Semantic colors shared by the app; legacy getters below stay compatible.
+  Color get backgroundColor => getprimerycolor;
+  Color get surfaceColor => getbackcolor;
+  Color get textColor => getdarkscolor;
+  Color get secondaryTextColor => getdarkgreycolor;
+  Color get borderColor => isDark ? darkBorderColor : grey;
+  Color get accentColor => getorangeprimerycolor;
+  Color get linkColor => getbluecolor;
+  Color get iconColor => textColor;
+
   get getprimerycolor => isDark ? darkPrimeryColor : primeryColor;
 
   get getbackcolor => isDark ? darkbackColor : lightbackColor;
@@ -37,17 +47,15 @@ class ColorNotifire with ChangeNotifier {
 
   get getorangeprimerycolor => isDark ? orangedark : orange;
 
-  get getorangedarkcolor => isDark ? orangedark : orangedark;
+  get getorangedarkcolor => isDark ? orangedark : orange;
 
-  get getlightbackColorhome => isDark ? lightbackColorhome : lightbackColorhome;
+  get getlightbackColorhome => isDark ? darkbackColorhome : lightbackColorhome;
 
   get getprimerycolorlogin => isDark ? darkPrimeryColorLogin : primeryColor;
-
 
   get gettableclaro => isDark ? gettableoscuro1 : gettableclaro1;
   get gettableoscuro => isDark ? gettableoscuro2 : gettableclaro2;
 
-
-  get gettabwhitecolorlogin => isDark ? darktabwhiteColorLogin : lighttabwhiteColor;
-
+  get gettabwhitecolorlogin =>
+      isDark ? darktabwhiteColorLogin : lighttabwhiteColor;
 }

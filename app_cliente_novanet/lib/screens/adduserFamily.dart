@@ -4,12 +4,16 @@ import 'package:cherry_toast/cherry_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:app_cliente_novanet/screens/confirmPINFamily.dart';
 import 'package:app_cliente_novanet/service/usuarioService.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../utils/button.dart';
+import '../utils/color.dart';
 import '../utils/colornotifire.dart';
-import '../utils/string.dart';
-import '../utils/textfeilds.dart';
+
+// Diseño "Novanet · Usuarios / Agregar familiar". Los colores salen de
+// ColorNotifire para que funcione en modo claro y oscuro. El texto del botón
+// naranja es siempre oscuro (#1C1C1C en el diseño = darkColor de color.dart).
+Color get _onAccent => darkColor;
 
 class AdduserFamily extends StatefulWidget {
   final int fiIDEquifax;
@@ -165,292 +169,266 @@ class _AdduserFamilyState extends State<AdduserFamily> {
   @override
   Widget build(BuildContext context) {
     notifire = Provider.of<ColorNotifire>(context, listen: true);
-    final height = MediaQuery.of(context).size.height;
-    final width = MediaQuery.of(context).size.width;
 
     return Scaffold(
+      backgroundColor: notifire.getprimerycolor,
       appBar: AppBar(
         elevation: 0,
-        centerTitle: true,
-        iconTheme: IconThemeData(color: notifire.getwhite),
-        backgroundColor: notifire.getorangeprimerycolor,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleSpacing: 10,
+        backgroundColor: notifire.getprimerycolor,
+        surfaceTintColor: Colors.transparent,
+        iconTheme: IconThemeData(color: notifire.getdarkscolor),
         title: Text(
-          'Registrar Usuario Familiar',
-          style: TextStyle(
-              fontFamily: "Gilroy Bold",
-              color: notifire.getwhite,
-              fontSize: 20),
+          'Agregar familiar',
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w700,
+            color: notifire.getdarkscolor,
+            fontSize: 17,
+            height: 25 / 17,
+          ),
         ),
-        leading: GestureDetector(
-          onTap: () {
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back, color: notifire.getdarkscolor, size: 22),
+          onPressed: () {
             Navigator.pop(context);
           },
-          child: Container(
-            height: 40,
-            width: 40,
-            margin: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: notifire.getwhite),
-            ),
-            child: Icon(Icons.arrow_back, color: notifire.getwhite),
-          ),
         ),
       ),
-      backgroundColor: notifire.getprimerycolor,
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            Stack(
-              children: [
-                Container(
-                  height: height * 0.9,
-                  width: width,
-                  color: Colors.transparent,
-                  child: Image.asset(
-                    "images/background.png",
-                    fit: BoxFit.cover,
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '01 Datos personales / 02 Verificación',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w600,
+                  color: notifire.getbluecolor,
+                  fontSize: 11,
+                  height: 16 / 11,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Un acceso para\nlos tuyos.',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w800,
+                  color: notifire.getdarkscolor,
+                  fontSize: 28,
+                  height: 41 / 28,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Crea un usuario familiar para compartir tu cuenta Novanet.',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w400,
+                  color: notifire.getdarkgreycolor,
+                  fontSize: 13,
+                  height: 19 / 13,
+                ),
+              ),
+              const SizedBox(height: 24),
+              _buildField(
+                label: 'Nombre completo',
+                hint: 'Escribe su nombre',
+                controller: _nombreCompletoController,
+                icon: Icons.person_outline,
+                keyboardType: TextInputType.name,
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 20),
+              _buildField(
+                label: 'Correo electrónico',
+                hint: 'nombre@ejemplo.com',
+                controller: _emailController,
+                icon: Icons.mail_outline,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 20),
+              _buildField(
+                label: 'Contraseña',
+                hint: 'Crea una contraseña',
+                controller: _contraseniaController,
+                isPassword: true,
+                isVisible: _isPasswordVisible,
+                onToggleVisibility: () {
+                  setState(() {
+                    _isPasswordVisible = !_isPasswordVisible;
+                  });
+                },
+                helper: 'Usa al menos 8 caracteres.',
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 20),
+              _buildField(
+                label: 'Confirmar contraseña',
+                hint: 'Repite la contraseña',
+                controller: _contraseniaconfirmarController,
+                isPassword: true,
+                isVisible: _isConfirmPasswordVisible,
+                onToggleVisibility: () {
+                  setState(() {
+                    _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
+                  });
+                },
+                textInputAction: TextInputAction.done,
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: () {
+                    validacionCampos();
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: notifire.getorangeprimerycolor,
+                    foregroundColor: _onAccent,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text(
+                    'Continuar a verificación',
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w600,
+                      color: _onAccent,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
-                Column(
-                  children: [
-                    SizedBox(
-                      height: height / 20,
-                    ),
-                    Stack(
-                      children: [
-                        Center(
-                          child: Container(
-                            height: height / 1.22,
-                            width: width / 1.1,
-                            decoration: BoxDecoration(
-                              color: notifire.gettabwhitecolor,
-                              borderRadius: BorderRadius.circular(40),
-                            ),
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 200),
-                              reverseDuration:
-                                  const Duration(milliseconds: 200),
-                              switchInCurve: Curves.decelerate,
-                              switchOutCurve: Curves.decelerate,
-                              child: SingleChildScrollView(
-                                child: _buildInputsContent(height, width),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(
-                      height: height / 40,
-                    ),
-                  ],
-                ),
-                Column(
-                  children: [
-                    SizedBox(
-                      height: height / 60,
-                    ),
-                    Center(
-                      child: Image.asset(
-                        "images/logos.png",
-                        height: height / 8,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.shield_outlined,
+                      color: notifire.getbluecolor, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'En el siguiente paso confirmarás el PIN para completar el registro.',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w400,
+                        color: notifire.getdarkgreycolor,
+                        fontSize: 12,
+                        height: 17 / 12,
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildInputsContent(double height, double width) {
+  Widget _buildField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    IconData? icon,
+    bool isPassword = false,
+    bool isVisible = false,
+    VoidCallback? onToggleVisibility,
+    String? helper,
+    TextInputType? keyboardType,
+    TextInputAction? textInputAction,
+  }) {
+    final OutlineInputBorder baseBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: notifire.borderColor, width: 1),
+    );
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          height: height / 15,
-        ),
-        _buildTextRow(CustomStrings.fullname, height, width),
-        SizedBox(
-          height: height / 70,
-        ),
-        Registrar.textField(
-          notifire.getdarkscolor,
-          notifire.getdarkgreycolor,
-          notifire.getorangeprimerycolor,
-          "images/user.png",
-          CustomStrings.fullnamehere,
-          notifire.getdarkwhitecolor,
-          _nombreCompletoController,
-          false,
-        ),
-        SizedBox(
-          height: height / 70,
-        ),
-        _buildTextRow(CustomStrings.email, height, width),
-        SizedBox(
-          height: height / 70,
-        ),
-        Registrar.textField(
-          notifire.getdarkscolor,
-          notifire.getdarkgreycolor,
-          notifire.getorangeprimerycolor,
-          "images/email.png",
-          CustomStrings.emailhint,
-          notifire.getdarkwhitecolor,
-          _emailController,
-          false,
-        ),
-        SizedBox(
-          height: height / 35,
-        ),
-        _buildTextRow(CustomStrings.password, height, width),
-        SizedBox(
-          height: height / 70,
-        ),
-        passwordTextField(
-          notifire.getdarkscolor,
-          notifire.getdarkgreycolor,
-          notifire.getorangeprimerycolor,
-          "images/password.png",
-          CustomStrings.createpassword,
-          _contraseniaController,
-          _isPasswordVisible,
-          height,
-          width,
-        ),
-        SizedBox(
-          height: height / 35,
-        ),
-        _buildTextRow(CustomStrings.confirmpassword, height, width),
-        SizedBox(
-          height: height / 70,
-        ),
-        passwordTextField(
-          notifire.getdarkscolor,
-          notifire.getdarkgreycolor,
-          notifire.getorangeprimerycolor,
-          "images/password.png",
-          CustomStrings.retypepassword,
-          _contraseniaconfirmarController,
-          _isConfirmPasswordVisible,
-          height,
-          width,
-        ),
-        SizedBox(
-          height: height / 35,
-        ),
-        GestureDetector(
-          onTap: () {
-            validacionCampos();
-          },
-          child: Custombutton.button(
-            notifire.getorangeprimerycolor,
-            CustomStrings.registeraccount,
-            width / 2,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTextRow(String text, double height, double width) {
-    return Row(
-      children: [
-        SizedBox(
-          width: width / 18,
-        ),
         Text(
-          text,
-          style: TextStyle(
+          label,
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w600,
             color: notifire.getdarkscolor,
-            fontSize: height / 50,
+            fontSize: 12,
+            height: 17 / 12,
           ),
         ),
-      ],
-    );
-  }
-
-  Widget passwordTextField(
-    Color textclr,
-    Color hintclr,
-    Color borderclr,
-    String img,
-    String hinttext,
-    TextEditingController controller,
-    bool isPasswordVisible,
-    double height,
-    double width,
-  ) {
-    bool obscureText = !isPasswordVisible;
-
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: width / 18),
-      child: Container(
-        color: Colors.transparent,
-        height: height / 15,
-        child: TextField(
+        const SizedBox(height: 8),
+        TextField(
           controller: controller,
           autofocus: false,
-          obscureText: obscureText,
-          style: TextStyle(
-            fontSize: height / 50,
-            color: textclr,
+          obscureText: isPassword && !isVisible,
+          keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          cursorColor: notifire.getorangeprimerycolor,
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w400,
+            fontSize: 13,
+            height: 19 / 13,
+            color: notifire.getdarkscolor,
           ),
           decoration: InputDecoration(
-            hintText: hinttext,
+            hintText: hint,
             filled: true,
-            fillColor: notifire.getwhite,
-            suffixIcon: GestureDetector(
-              onTap: () {
-                setState(() {
-                  if (controller == _contraseniaController) {
-                    _isPasswordVisible = !_isPasswordVisible;
-                  } else {
-                    _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
-                  }
-                });
-              },
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: height / 50,
-                  horizontal: height / 70,
-                ),
-                child: Image.asset(
-                  isPasswordVisible ? "images/show.png" : "images/oculto.png",
-                  color: notifire.getorangeprimerycolor,
-                  height: height / 50,
-                ),
-              ),
+            fillColor: notifire.getbackcolor,
+            isDense: true,
+            contentPadding: const EdgeInsets.all(16),
+            hintStyle: GoogleFonts.inter(
+              fontWeight: FontWeight.w400,
+              color: notifire.getdarkgreycolor,
+              fontSize: 13,
+              height: 19 / 13,
             ),
-            prefixIcon: Padding(
-              padding: EdgeInsets.symmetric(
-                vertical: height / 100,
-                horizontal: height / 70,
-              ),
-              child: Image.asset(
-                img,
-                height: height / 30,
-              ),
-            ),
-            hintStyle: TextStyle(
-              color: hintclr,
-              fontSize: height / 60,
-            ),
+            suffixIcon: isPassword
+                ? IconButton(
+                    onPressed: onToggleVisibility,
+                    tooltip: isVisible
+                        ? 'Ocultar contraseña'
+                        : 'Mostrar contraseña',
+                    icon: Icon(
+                      isVisible
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      color: notifire.getdarkgreycolor,
+                      size: 18,
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(right: 16, left: 10),
+                    child: Icon(icon,
+                        color: notifire.getdarkgreycolor, size: 18),
+                  ),
+            suffixIconConstraints:
+                const BoxConstraints(minWidth: 0, minHeight: 0),
+            border: baseBorder,
+            enabledBorder: baseBorder,
             focusedBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: borderclr),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: Colors.grey.withOpacity(0.4)),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(
+                  color: notifire.getorangeprimerycolor, width: 1.5),
             ),
           ),
         ),
-      ),
+        if (helper != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            helper,
+            style: GoogleFonts.inter(
+              fontWeight: FontWeight.w400,
+              color: notifire.getdarkgreycolor,
+              fontSize: 11,
+              height: 16 / 11,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

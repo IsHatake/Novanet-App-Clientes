@@ -1,369 +1,188 @@
-import 'dart:convert';
-import 'package:cherry_toast/cherry_toast.dart';
+import '../home/home_reference_icons.dart';
 import 'package:flutter/material.dart';
-
-import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-import 'package:app_cliente_novanet/utils/colornotifire.dart';
+import '../home/home_components.dart';
 
 class PagosPage extends StatefulWidget {
-  const PagosPage({
-    Key? key,
-  }) : super(key: key);
-
+  const PagosPage({Key? key}) : super(key: key);
   @override
-  _PagosPageState createState() => _PagosPageState();
+  State<PagosPage> createState() => _PagosPageState();
 }
 
 class _PagosPageState extends State<PagosPage> {
-  List<Map<String, dynamic>> listadodepagos = [];
-  late List<Map<String, dynamic>> listadodepagosoriginal;
-  String selectedMonth = '1';
-  late ColorNotifire notifire;
-  int currentPage = 1;
-  final int itemsPerPage = 5;
-
+  List<Map<String, dynamic>> _payments = [];
+  String _period = 'all';
+  int _page = 0;
+  bool _loading = true;
+  bool _error = false;
+  static const _pageSize = 5;
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _load();
   }
 
-  Future<void> _loadData() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String pagos = prefs.getString('datalogin[4]') ?? '[]';
+  Future<void> _load() async {
     setState(() {
-      listadodepagosoriginal = jsonDecode(pagos).cast<Map<String, dynamic>>();
-      _applyFilter();
+      _loading = true;
+      _error = false;
     });
-  }
-
-  void _applyFilter() {
-    DateTime now = DateTime.now();
-    DateTime firstDayOfMonth = DateTime(now.year, now.month, 1);
-    DateTime threeMonthsAgo = firstDayOfMonth.subtract(const Duration(days: 90));
-    DateTime sixMonthsAgo = firstDayOfMonth.subtract(const Duration(days: 180));
-
-    List<Map<String, dynamic>> filteredList = selectedMonth == '1'
-        ? List.from(listadodepagosoriginal)
-        : selectedMonth == '2'
-            ? listadodepagosoriginal.where((pago) {
-                DateTime fecha = DateTime.parse(pago['fdFechaTransaccion']);
-                return fecha.isAfter(threeMonthsAgo) || fecha.isAtSameMomentAs(firstDayOfMonth);
-              }).toList()
-            : listadodepagosoriginal.where((pago) {
-                DateTime fecha = DateTime.parse(pago['fdFechaTransaccion']);
-                return fecha.isAfter(sixMonthsAgo) || fecha.isAtSameMomentAs(firstDayOfMonth);
-              }).toList();
-
-    setState(() {
-      listadodepagos = filteredList;
-      currentPage = 1;
-    });
-  }
-
-  void _filtrarPagos(String? mes) {
-    if (mes != null) {
-      setState(() {
-        selectedMonth = mes;
-        _applyFilter();
-      });
-    }
-  }
-
-  String _getMonthName(int op) {
-    switch (op) {
-      case 1:
-        return 'Todos los Pagos';
-      case 2:
-        return 'Últimos 3 Meses';
-      case 3:
-        return 'Últimos 6 Meses';
-      default:
-        return '';
-    }
-  }
-
-  List<Map<String, dynamic>> _getPaginatedItems() {
-    final startIndex = (currentPage - 1) * itemsPerPage;
-    final endIndex = startIndex + itemsPerPage;
-    return listadodepagos.sublist(
-      startIndex,
-      endIndex > listadodepagos.length ? listadodepagos.length : endIndex,
-    );
-  }
-
-  // Función para visualizar la factura
-  Future<void> _viewInvoice(String transactionId) async {
-    // Suponiendo que la factura está disponible en una URL
-    final url = 'https://ptdto.com/dt/fac.aspx?$transactionId';
     try {
-      // Intenta abrir en WebView
-      _launchUrlManual(url);
-    } catch (e) {
-      // Si falla, intenta abrir en el navegador
-      if (await canLaunch(url)) {
-        await launch(url);
-      } else {
-        CherryToast.error(
-          title: Text("Error"),
-          description: Text("No se pudo abrir la factura"),
-        ).show(context);
+      final prefs = await SharedPreferences.getInstance();
+      final data = homeList(prefs.getString('datalogin[4]') ?? '[]');
+      if (mounted) {
+        setState(() {
+          _payments = data;
+          _page = 0;
+        });
       }
+    } catch (_) {
+      if (mounted) setState(() => _error = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-    Future<void> _launchUrlManual(String url) async {
-    final uri = Uri.parse(url);
-    if (await launchUrl(uri)) {
+  List<Map<String, dynamic>> get _filtered {
+    if (_period == 'all') return _payments;
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, 1)
+        .subtract(Duration(days: _period == '3' ? 90 : 180));
+    return _payments.where((p) {
+      final d = homeDate(p['fdFechaTransaccion']);
+      return d != null && !d.isBefore(start);
+    }).toList();
+  }
 
-    } else {
-      CherryToast.error(
-        backgroundColor: notifire.getbackcolor,
-        title: Text(
-          'No se pudo abrir el enlace: $url',
-          style: TextStyle(color: notifire.getdarkscolor),
-        ),
-      ).show(context);
+  Future<void> _invoice(Map<String, dynamic> payment) async {
+    final id = payment['fiIDTransaccion']?.toString() ?? '';
+    if (id.isEmpty) {
+      _message('La factura no está disponible.');
+      return;
+    }
+    try {
+      if (!await launchUrl(Uri.parse('https://ptdto.com/dt/fac.aspx?$id')) &&
+          mounted) {
+        _message('No se pudo abrir la factura.');
+      }
+    } catch (_) {
+      if (mounted) _message('No se pudo abrir la factura.');
     }
   }
 
-
-  Widget _buildFilters(double width, double height) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: width * 0.05, vertical: height * 0.015),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                selectedMonth == '1' ? _getMonthName(1) : 'Pagos ${_getMonthName(int.parse(selectedMonth))}',
-                style: TextStyle(
-                  fontFamily: "Gilroy Bold",
-                  color: notifire.getdarkscolor,
-                  fontSize: height * 0.022,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: selectedMonth,
-                dropdownColor: notifire.getbackcolor,
-                icon: Icon(Icons.arrow_drop_down, color: notifire.getorangeprimerycolor),
-                onChanged: _filtrarPagos,
-                items: List.generate(3, (i) => (i + 1).toString())
-                    .map((value) => DropdownMenuItem<String>(
-                          value: value,
-                          child: Text(
-                            _getMonthName(int.parse(value)),
-                            style: TextStyle(
-                              fontFamily: "Gilroy Medium",
-                              color: notifire.getdarkscolor,
-                              fontSize: height * 0.018,
-                            ),
-                          ),
-                        ))
-                    .toList(),
-              ),
-            ),
-          ],
-        ),
-      );
-
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   @override
   Widget build(BuildContext context) {
-    double width = MediaQuery.of(context).size.width;
-    double height = MediaQuery.of(context).size.height;
-    notifire = Provider.of<ColorNotifire>(context);
-    final paginatedItems = _getPaginatedItems();
-    final totalPages = (listadodepagos.length / itemsPerPage).ceil();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildFilters(width, height),
-        SizedBox(height: height * 0.02),
-        listadodepagos.isEmpty
-            ? _buildEmptyState(height)
-            : Column(
-                children: [
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: paginatedItems.length,
-                    itemBuilder: (context, index) => _buildPaymentCard(paginatedItems[index], width, height),
-                  ),
-                  if (totalPages > 1) _buildPaginationControls(width, height, totalPages),
-                ],
-              ),
-      ],
-    );
-  }
-
-  Widget _buildEmptyState(double height) => SizedBox(
-        height: height * 0.4,
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Image.asset(
-                "images/sin-dinero.png",
-                color: notifire.getorangeprimerycolor.withOpacity(0.7),
-                height: height * 0.12,
-              ),
-              SizedBox(height: height * 0.02),
-              Text(
-                "Sin Pagos Realizados",
-                style: TextStyle(
-                  fontFamily: "Gilroy Bold",
-                  color: notifire.getdarkscolor,
-                  fontSize: height * 0.024,
-                ),
-              ),
-              SizedBox(height: height * 0.01),
-              Text(
-                "No hay pagos registrados en este período",
-                style: TextStyle(
-                  fontFamily: "Gilroy Medium",
-                  color: notifire.getdarkscolor.withOpacity(0.6),
-                  fontSize: height * 0.016,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-
-  Widget _buildPaymentCard(Map<String, dynamic> item, double width, double height) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: width * 0.04, vertical: height * 0.008),
-        child: Card(
-          color: notifire.getbackcolor,
-          elevation: 3,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: Colors.grey.withOpacity(0.15), width: 1),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(width * 0.03),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  height: height * 0.06,
-                  width: height * 0.06,
-                  decoration: BoxDecoration(
-                    color: notifire.getprimerycolor.withOpacity(0.9),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Center(
-                    child: Image.asset(
-                      "images/logos.png",
-                      height: height * 0.03,
-                    ),
-                  ),
-                ),
-                SizedBox(width: width * 0.03),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${item['fiIDTransaccion'] ?? ''} - ${item['fcOperacion'] ?? ''}',
-                              style: TextStyle(
-                                fontFamily: "Gilroy Bold",
-                                color: notifire.getdarkscolor,
-                                fontSize: height * 0.018,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Text(
-                            NumberFormat.currency(
-                              locale: 'en',
-                              symbol: item['fiIDMoneda'] == 1 ? 'L' : '\$',
-                              decimalDigits: 2,
-                            ).format(double.tryParse(item['fnValorAbonado']?.toString() ?? '0') ?? 0),
-                            style: TextStyle(
-                              fontFamily: "Gilroy Bold",
-                              color: notifire.getorangeprimerycolor,
-                              fontSize: height * 0.02,
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: height * 0.008),
-                      Text(
-                        item['fcLugarResidencia'] ?? 'Sin ubicación',
-                        style: TextStyle(
-                          fontFamily: "Gilroy Medium",
-                          color: notifire.getdarkscolor.withOpacity(0.7),
-                          fontSize: height * 0.015,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: height * 0.005),
-                      Text(
-                        DateFormat('dd/MM/yyyy').format(
-                          DateTime.parse(item['fdFechaTransaccion'] ?? DateTime.now().toIso8601String()),
-                        ),
-                        style: TextStyle(
-                          fontFamily: "Gilroy Medium",
-                          color: notifire.getdarkscolor.withOpacity(0.7),
-                          fontSize: height * 0.015,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: width * 0.02),
-                IconButton(
-                  icon: Icon(
-                    Icons.receipt_long,
-                    color: notifire.getorangeprimerycolor,
-                    size: height * 0.03,
-                  ),
-                  onPressed: () => _viewInvoice(item['fiIDTransaccion'].toString()),
-                ),
+    final c = HomeColors.of(context);
+    final data = _filtered;
+    final pages = (data.length / _pageSize).ceil();
+    final page = pages == 0 ? 0 : _page.clamp(0, pages - 1);
+    final visible = data.skip(page * _pageSize).take(_pageSize).toList();
+    final filter = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+            color: c.surface,
+            border: Border.all(color: c.border),
+            borderRadius: BorderRadius.circular(99)),
+        child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+                value: _period,
+                dropdownColor: c.surface,
+                icon: HomeIcon(Icons.expand_more, color: c.link, size: 17),
+                style: homeText(c, size: 12, weight: FontWeight.w700),
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() {
+                      _period = v;
+                      _page = 0;
+                    });
+                  }
+                },
+                items: const [
+              DropdownMenuItem(value: 'all', child: Text('Todos')),
+              DropdownMenuItem(value: '3', child: Text('Últimos 3 meses')),
+              DropdownMenuItem(value: '6', child: Text('Últimos 6 meses'))
+            ])));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      LayoutBuilder(builder: (context, box) {
+        final title = Text('Historial de pagos', style: homeTitle(c, size: 22));
+        if (box.maxWidth < 330 ||
+            MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, const SizedBox(height: 12), filter]);
+        }
+        return Row(children: [
+          Expanded(child: title),
+          const SizedBox(width: 8),
+          filter
+        ]);
+      }),
+      const SizedBox(height: 16),
+      if (_loading)
+        const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(
+                child: CircularProgressIndicator(color: HomeColors.orange)))
+      else if (_error)
+        HomeEmptyState(
+            title: 'No pudimos cargar los pagos.',
+            message: 'Vuelve a intentarlo para consultar tu historial.',
+            onRetry: _load)
+      else if (visible.isEmpty)
+        const HomeEmptyState(
+            title: 'Sin pagos en este período.',
+            message: 'Aquí aparecerán tus pagos y sus facturas.')
+      else ...[
+        HomePanel(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Column(children: [
+              for (var i = 0; i < visible.length; i++) ...[
+                HomePaymentRow(
+                    payment: visible[i],
+                    onInvoice: () => _invoice(visible[i]),
+                    grouped: true),
+                if (i < visible.length - 1) Divider(color: c.border, height: 1),
               ],
-            ),
-          ),
-        ),
-      );
-
-  Widget _buildPaginationControls(double width, double height, int totalPages) => Padding(
-        padding: EdgeInsets.symmetric(vertical: height * 0.015),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              icon: Icon(Icons.chevron_left, color: currentPage > 1 ? notifire.getorangeprimerycolor : Colors.grey),
-              onPressed: currentPage > 1
-                  ? () => setState(() => currentPage--)
-                  : null,
-            ),
-            Text(
-              'Página $currentPage de $totalPages',
-              style: TextStyle(
-                fontFamily: "Gilroy Medium",
-                color: notifire.getdarkscolor,
-                fontSize: height * 0.018,
-              ),
-            ),
-            IconButton(
-              icon: Icon(Icons.chevron_right, color: currentPage < totalPages ? notifire.getorangeprimerycolor : Colors.grey),
-              onPressed: currentPage < totalPages
-                  ? () => setState(() => currentPage++)
-                  : null,
-            ),
-          ],
-        ),
-      );
+            ])),
+        if (pages > 1)
+          Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child:
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                IconButton(
+                    tooltip: 'Página anterior',
+                    onPressed: page > 0
+                        ? () => setState(() => _page = page - 1)
+                        : null,
+                    style: IconButton.styleFrom(
+                        backgroundColor: c.surface,
+                        foregroundColor: c.text,
+                        shape: const CircleBorder(),
+                        minimumSize: const Size(40, 40)),
+                    icon: const HomeIcon(Icons.chevron_left)),
+                const SizedBox(width: 12),
+                Flexible(
+                    child: Text('Página ${page + 1} de $pages',
+                        textAlign: TextAlign.center,
+                        style: homeText(c, size: 13, color: c.muted))),
+                const SizedBox(width: 12),
+                IconButton(
+                    tooltip: 'Página siguiente',
+                    onPressed: page + 1 < pages
+                        ? () => setState(() => _page = page + 1)
+                        : null,
+                    style: IconButton.styleFrom(
+                        backgroundColor: HomeColors.orange,
+                        foregroundColor: HomeColors.ink,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        minimumSize: const Size(40, 40)),
+                    icon: const HomeIcon(Icons.chevron_right)),
+              ])),
+      ],
+    ]);
+  }
 }
-
-

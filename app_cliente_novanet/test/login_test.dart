@@ -30,6 +30,8 @@ void main() {
       {bool dark = false,
       Size size = const Size(390, 844),
       double scale = 1}) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.resetPhysicalSize);
@@ -45,6 +47,8 @@ void main() {
         home: const Login(),
       ),
     ));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => GoogleFonts.pendingFonts());
     await tester.pumpAndSettle();
   }
 
@@ -85,10 +89,9 @@ void main() {
       await tester.ensureVisible(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
       expect(find.text('Iniciar sesión').hitTestable(), findsOneWidget);
-      await tester.ensureVisible(find.text('Ingresa escaneando tu QR'));
+      await tester.ensureVisible(find.text('Acceso familiar con QR'));
       await tester.pumpAndSettle();
-      expect(
-          find.text('Ingresa escaneando tu QR').hitTestable(), findsOneWidget);
+      expect(find.text('Acceso familiar con QR').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       tester.view.resetViewInsets();
     }
@@ -102,6 +105,68 @@ void main() {
     });
     await open(tester);
     expect(find.text('Ingresar con huella'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+      'Empty or whitespace usernames show inline errors without submitting',
+      (tester) async {
+    await open(tester);
+    await tester.enterText(find.byType(TextField).first, '   ');
+    await tester.ensureVisible(find.text('Iniciar sesión'));
+    await tester.tap(find.text('Iniciar sesión'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('Ingresa tu usuario o correo electrónico.'), findsOneWidget);
+    expect(find.text('Ingresa tu contraseña.'), findsOneWidget);
+    expect(
+        tester
+            .widget<TextField>(find.byType(TextField).first)
+            .focusNode!
+            .hasFocus,
+        isTrue);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'cliente');
+    await tester.enterText(find.byType(TextField).last, 'password-test');
+    await tester.pumpAndSettle();
+    expect(find.text('Ingresa tu usuario o correo electrónico.'), findsNothing);
+    expect(find.text('Ingresa tu contraseña.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Biometric access follows the saved account type and explains family access',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'UsuarioCache': 'cuenta.familiar@novanet.hn',
+      'ContraseniaCache': 'password-test',
+      'novanetPrimaryLogin': false,
+    });
+    await open(tester);
+    expect(find.text('Ingresar con huella'), findsNothing);
+    await tester.tap(find.text('Familiar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ingresar con huella'), findsOneWidget);
+    expect(
+        find.text(
+            'Familiar: usa tu propio usuario o el QR que te compartió el titular.'),
+        findsOneWidget);
+    await tester.tap(find.text('Principal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ingresar con huella'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Saved credentials alone never display unsupported biometrics',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'UsuarioCache': 'cliente', 'ContraseniaCache': 'password-test'});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(biometrics, (call) async {
+      if (call.method == 'getAvailableBiometrics') return <String>[];
+      return false;
+    });
+    await open(tester);
+    expect(find.text('Ingresar con huella'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
