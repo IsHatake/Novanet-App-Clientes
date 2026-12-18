@@ -30,6 +30,7 @@ def tuyaString = { name ->
 
 android {
     compileSdkVersion 36
+    ndkVersion = flutter.ndkVersion
     namespace "com.prestaditonovanet.novanet"
 
     buildFeatures {
