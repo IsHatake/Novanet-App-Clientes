@@ -16,6 +16,7 @@ import com.thingclips.smart.home.sdk.callback.IThingGetHomeListCallback
 import com.thingclips.smart.home.sdk.callback.IThingHomeResultCallback
 import com.thingclips.smart.sdk.api.*
 import com.thingclips.smart.sdk.bean.DeviceBean
+import com.thingclips.smart.sdk.bean.MultiModeActivatorBean
 import com.thingclips.smart.sdk.enums.ActivatorModelEnum
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class TuyaDeviceBridge(private val app: NovanetApplication, private val activity: Activity) : EventChannel.StreamHandler {
     private val handler = Handler(Looper.getMainLooper())
     private val wifiScanner = TuyaWifiScanner(activity)
+    private val bleDiscovery = TuyaBleDiscovery(activity, ::emit)
     private var events: EventChannel.EventSink? = null
     private val homes = mutableSetOf<Long>()
     private val devices = mutableMapOf<String, DeviceBean>()
@@ -37,17 +39,19 @@ class TuyaDeviceBridge(private val app: NovanetApplication, private val activity
     private var tokenMode: String? = null
     private var activator: IThingActivator? = null
     private var cameraActivator: IThingCameraDevActivator? = null
+    private var multiModeUuid: String? = null
     private var pendingPair: Reply? = null
     private var pairTimeout: Runnable? = null
     private var pairGeneration = 0
     private var tokenGeneration = 0
     private var movingDevice: IThingDevice? = null
     private var movementStopPoint: String? = null
+    private var movingDirection: String? = null
     private var movementTimeout: Runnable? = null
 
     private val features = TuyaFeaturesBridge(app, ::cameraDevice, { require(it in homes) { "Actualiza la lista de hogares." } }, ::emit)
 
-    fun handles(method: String) = features.handles(method) || method in setOf("listHomes", "createHome", "listDevices", "deviceDetail", "setDeviceValue", "renameDevice", "removeDevice", "preparePairing", "startPairing", "cancelPairing", "openWifiSettings", "scanWifiNetworks", "moveCamera", "stopCameraMovement")
+    fun handles(method: String) = features.handles(method) || method in setOf("listHomes", "createHome", "listDevices", "deviceDetail", "setDeviceValue", "renameDevice", "removeDevice", "preparePairing", "startPairing", "cancelPairing", "startLocalDiscovery", "stopLocalDiscovery", "openWifiSettings", "scanWifiNetworks", "moveCamera", "stopCameraMovement")
 
     fun cameraDevice(id: String): DeviceBean {
         check(app.tuyaInitialized && ThingHomeSdk.getUserInstance().isLogin) { "Inicia sesión en Hogar inteligente." }
@@ -59,7 +63,7 @@ class TuyaDeviceBridge(private val app: NovanetApplication, private val activity
     fun stopCameraMovement() {
         movementTimeout?.let { handler.removeCallbacks(it) }; movementTimeout = null
         val device = movingDevice; val point = movementStopPoint
-        movingDevice = null; movementStopPoint = null
+        movingDevice = null; movementStopPoint = null; movingDirection = null
         if (device != null && point != null) device.publishDps(JSON.toJSONString(mapOf(point to true)), object : IResultCallback {
             override fun onSuccess() { }
             override fun onError(code: String?, error: String?) { }
@@ -131,13 +135,21 @@ class TuyaDeviceBridge(private val app: NovanetApplication, private val activity
                     val stop = points.firstOrNull { it.code == "ptz_stop" && (it.mode == "rw" || it.mode == "wo") }
                         ?: throw IllegalArgumentException("Esta cámara no publica un control de parada compatible.")
                     require(JSON.parseObject(movement.property).getJSONArray("range").contains(direction))
-                    stopCameraMovement()
                     val control = watchers.getValue(bean.devId)
-                    movingDevice = control; movementStopPoint = stop.id
-                    // Native timeout still sends stop if Flutter pauses or a
-                    // pointer-release event is lost. Never leave a continuous move.
-                    movementTimeout = Runnable { stopCameraMovement() }.also { handler.postDelayed(it, 450) }
-                    control.publishDps(JSON.toJSONString(mapOf(movement.id to direction)), resultCallback(reply))
+                    if (movingDevice === control && movingDirection == direction && movementStopPoint == stop.id) {
+                        // Heartbeat while the user holds the direction button: extend the
+                        // native safety watchdog without interrupting the motor.
+                        movementTimeout?.let { handler.removeCallbacks(it) }
+                        movementTimeout = Runnable { stopCameraMovement() }.also { handler.postDelayed(it, 1500) }
+                        reply.success()
+                    } else {
+                        stopCameraMovement()
+                        movingDevice = control; movementStopPoint = stop.id; movingDirection = direction
+                        // Native watchdog still sends stop if Flutter pauses or a
+                        // pointer-release event is lost. Never leave a continuous move.
+                        movementTimeout = Runnable { stopCameraMovement() }.also { handler.postDelayed(it, 1500) }
+                        control.publishDps(JSON.toJSONString(mapOf(movement.id to direction)), resultCallback(reply))
+                    }
                 }
                 "stopCameraMovement" -> { stopCameraMovement(); reply.success() }
                 "setDeviceValue" -> {
@@ -173,6 +185,14 @@ class TuyaDeviceBridge(private val app: NovanetApplication, private val activity
                     val bean = device(); require(!isRecipient(bean)) { "La vinculación pertenece a Novanet. Solicita la baja a atención al cliente." }; val control = watchers.getValue(bean.devId)
                     control.removeDevice(resultCallback(reply))
                 }
+                "startLocalDiscovery" -> {
+                    val timeoutMs = (call.argument<Number>("timeoutMs")?.toLong() ?: 60_000L).coerceIn(10_000L, 120_000L)
+                    reply.success(bleDiscovery.start(timeoutMs))
+                }
+                "stopLocalDiscovery" -> {
+                    bleDiscovery.stop()
+                    reply.success()
+                }
                 "preparePairing" -> {
                     require(pendingPair == null) { "Ya hay una búsqueda en curso." }
                     val home = call.argument<Number>("homeId")?.toLong() ?: 0L
@@ -181,7 +201,7 @@ class TuyaDeviceBridge(private val app: NovanetApplication, private val activity
                     val assembled = text("assembledToken")
                     val expires = call.argument<Number>("expiresIn")?.toLong() ?: 0L
                     require(home > 0 && uid == ThingHomeSdk.getUserInstance().user?.uid)
-                    require(mode in setOf("ap", "ez", "camera") && assembled.startsWith("WE") && assembled.length in 8..256 && expires in 181..300)
+                    require(mode in setOf("ap", "ez", "camera", "combo") && assembled.startsWith("WE") && assembled.length in 8..256 && expires in 181..300)
                     val preparation = ++tokenGeneration
                     token = null; tokenUid = null; tokenMode = null
                     prepareCorporateHome(home, preparation, reply) {
@@ -197,32 +217,61 @@ class TuyaDeviceBridge(private val app: NovanetApplication, private val activity
                 "startPairing" -> {
                     require(pendingPair == null) { "Ya hay una búsqueda en curso." }
                     require(homeId() == tokenHome && token != null && SystemClock.elapsedRealtime() + 130_000L < tokenUntil && tokenUid == ThingHomeSdk.getUserInstance().user?.uid) { "Prepara la conexión de nuevo antes de buscar." }
-                    val ssid = text("ssid")
+                    val mode = text("mode"); require(mode == tokenMode && mode in setOf("ap", "ez", "camera", "combo"))
+                    val ssid = if (mode == "combo") (call.argument<String>("ssid") ?: "") else text("ssid")
                     val password = call.argument<String>("password") ?: ""
-                    val mode = text("mode"); require(mode == tokenMode && mode in setOf("ap", "ez", "camera"))
                     pendingPair = reply
                     val search = ++pairGeneration
                     pairTimeout = Runnable { if (search == pairGeneration) finishPair(null, "PAIRING_TIMEOUT", "No se encontró el dispositivo. Revisa el modo de conexión y la red Wi-Fi de 2.4 GHz.") }.also { handler.postDelayed(it, 130_000) }
-                    if (mode == "camera") {
-                        cameraActivator = ThingHomeSdk.getActivatorInstance().newCameraDevActivator(ThingCameraActivatorBuilder()
-                            .setContext(activity).setSsid(ssid).setPassword(password).setToken(token).setTimeOut(120)
-                            .setListener(object : IThingSmartCameraActivatorListener {
-                                override fun onQRCodeSuccess(qr: String?) { handler.post { if (qr != null && search == pairGeneration) events?.success(JSON.toJSONString(mapOf("type" to "pairingQr", "qr" to qr))) } }
-                                override fun onError(code: String?, error: String?) { handler.post { if (search == pairGeneration) finishPair(null, code, error) } }
-                                override fun onActiveSuccess(bean: DeviceBean?) { handler.post { if (search == pairGeneration) finishPair(bean, null, null) } }
-                            }))
-                        cameraActivator?.createQRCode()
-                        cameraActivator?.start()
-                    } else {
-                        activator = ThingHomeSdk.getActivatorInstance().newActivator(ActivatorBuilder()
-                            .setContext(activity).setSsid(ssid).setPassword(password).setToken(token).setTimeOut(120)
-                            .setActivatorModel(if (mode == "ap") ActivatorModelEnum.THING_AP else ActivatorModelEnum.THING_EZ)
-                            .setListener(object : IThingSmartActivatorListener {
-                                override fun onError(code: String?, error: String?) { handler.post { if (search == pairGeneration) finishPair(null, code, error) } }
-                                override fun onActiveSuccess(bean: DeviceBean?) { handler.post { if (search == pairGeneration) finishPair(bean, null, null) } }
-                                override fun onStep(step: String?, data: Any?) { emit(mapOf("type" to "pairingProgress")) }
-                            }))
-                        activator?.start()
+                    when (mode) {
+                        "combo" -> {
+                            val uuid = text("deviceUuid")
+                            val scanned = bleDiscovery.getDevice(uuid)
+                                ?: throw IllegalArgumentException("El dispositivo cercano ya no está disponible. Vuelve a buscarlo.")
+                            bleDiscovery.stop()
+                            multiModeUuid = uuid
+                            val bean = MultiModeActivatorBean(scanned).apply {
+                                deviceType = scanned.deviceType
+                                this.uuid = scanned.uuid
+                                address = scanned.address
+                                mac = scanned.mac
+                                this.ssid = ssid
+                                pwd = password
+                                this.token = this@TuyaDeviceBridge.token
+                                homeId = tokenHome!!
+                                timeout = 120_000L
+                            }
+                            ThingHomeSdk.getActivator().newMultiModeActivator().startActivator(bean, object : IMultiModeActivatorListener {
+                                override fun onSuccess(deviceBean: DeviceBean?) {
+                                    handler.post { if (search == pairGeneration) finishPair(deviceBean, null, null) }
+                                }
+                                override fun onFailure(code: Int, msg: String?, handle: Any?) {
+                                    handler.post { if (search == pairGeneration) finishPair(null, code.toString(), msg) }
+                                }
+                            })
+                        }
+                        "camera" -> {
+                            cameraActivator = ThingHomeSdk.getActivatorInstance().newCameraDevActivator(ThingCameraActivatorBuilder()
+                                .setContext(activity).setSsid(ssid).setPassword(password).setToken(token).setTimeOut(120)
+                                .setListener(object : IThingSmartCameraActivatorListener {
+                                    override fun onQRCodeSuccess(qr: String?) { handler.post { if (qr != null && search == pairGeneration) events?.success(JSON.toJSONString(mapOf("type" to "pairingQr", "qr" to qr))) } }
+                                    override fun onError(code: String?, error: String?) { handler.post { if (search == pairGeneration) finishPair(null, code, error) } }
+                                    override fun onActiveSuccess(bean: DeviceBean?) { handler.post { if (search == pairGeneration) finishPair(bean, null, null) } }
+                                }))
+                            cameraActivator?.createQRCode()
+                            cameraActivator?.start()
+                        }
+                        else -> {
+                            activator = ThingHomeSdk.getActivatorInstance().newActivator(ActivatorBuilder()
+                                .setContext(activity).setSsid(ssid).setPassword(password).setToken(token).setTimeOut(120)
+                                .setActivatorModel(if (mode == "ap") ActivatorModelEnum.THING_AP else ActivatorModelEnum.THING_EZ)
+                                .setListener(object : IThingSmartActivatorListener {
+                                    override fun onError(code: String?, error: String?) { handler.post { if (search == pairGeneration) finishPair(null, code, error) } }
+                                    override fun onActiveSuccess(bean: DeviceBean?) { handler.post { if (search == pairGeneration) finishPair(bean, null, null) } }
+                                    override fun onStep(step: String?, data: Any?) { emit(mapOf("type" to "pairingProgress", "step" to step)) }
+                                }))
+                            activator?.start()
+                        }
                     }
                 }
                 "cancelPairing" -> { cancelPairing(); reply.success() }
@@ -306,8 +355,12 @@ class TuyaDeviceBridge(private val app: NovanetApplication, private val activity
         pairTimeout?.let { handler.removeCallbacks(it) }; pairTimeout = null
         activator?.stop(); activator?.onDestroy(); activator = null
         cameraActivator?.stop(); cameraActivator?.onDestroy(); cameraActivator = null
+        multiModeUuid?.let { uuid ->
+            try { ThingHomeSdk.getActivator().newMultiModeActivator().stopActivator(uuid) } catch (_: Exception) { }
+        }
+        multiModeUuid = null
         token = null; tokenHome = null; tokenUid = null; tokenMode = null; tokenUntil = 0L
     }
     fun cancelPairing() { finishPair(null, "PAIRING_CANCELLED", "Búsqueda cancelada."); cleanupPairing() }
-    fun dispose() { wifiScanner.dispose(); features.dispose(); cancelPairing(); clearWatchers(); devices.clear(); recipientDevices.clear(); homes.clear(); events = null }
+    fun dispose() { wifiScanner.dispose(); bleDiscovery.clear(); features.dispose(); cancelPairing(); clearWatchers(); devices.clear(); recipientDevices.clear(); homes.clear(); events = null }
 }

@@ -201,4 +201,29 @@ void main() {
     await expectation;
     expect(native.where((c) => c.method == 'preparePairing'), isEmpty);
   });
+  test(
+      'BLE combo pairing requests an ez corporate token and forwards deviceUuid natively',
+      () async {
+    expect(await TuyaService.preparePairing(10, mode: 'combo'), 200);
+    final prepareReq =
+        requests.singleWhere((r) => r.url.path.endsWith('/Prepare'));
+    expect(jsonDecode(prepareReq.body)['mode'], 'ez');
+    final nativePrep =
+        native.singleWhere((c) => c.method == 'preparePairing').arguments;
+    expect(nativePrep['mode'], 'combo');
+    final device = await TuyaService.startPairing(
+      homeId: 10,
+      ssid: 'wifi',
+      password: 'wifi-secret',
+      mode: 'combo',
+      deviceUuid: 'ble-uuid-123',
+    );
+    final nativeStart =
+        native.singleWhere((c) => c.method == 'startPairing').arguments;
+    expect(nativeStart['mode'], 'combo');
+    expect(nativeStart['deviceUuid'], 'ble-uuid-123');
+    expect(nativeStart['homeId'], 200);
+    expect(device['corporateVerified'], true);
+    expect(device['shared'], true);
+  });
 }

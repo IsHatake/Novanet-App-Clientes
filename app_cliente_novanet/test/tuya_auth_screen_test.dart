@@ -53,9 +53,9 @@ void main() {
   }
 
   Future<void> fillIdentity(WidgetTester tester) async {
-    await tester.enterText(find.byType(TextFormField).at(0), '504');
+    expect(find.text('Código internacional del país'), findsNothing);
     await tester.enterText(
-        find.byType(TextFormField).at(1), 'test@example.com');
+        find.byType(TextFormField).at(0), 'test@example.com');
     await tester.ensureVisible(find.byType(Checkbox));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Checkbox));
@@ -148,7 +148,7 @@ void main() {
     await open(tester);
     await fillIdentity(tester);
     await tester.enterText(
-        find.byType(TextFormField).at(2), ' example password ');
+        find.byType(TextFormField).at(1), ' example password ');
     await tester.ensureVisible(find.text('Iniciar sesión'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Iniciar sesión'));
@@ -171,7 +171,7 @@ void main() {
     expect(calls.where((call) => call.method == 'logout'), hasLength(1));
     expect(
         tester
-            .widget<TextFormField>(find.byType(TextFormField).at(2))
+            .widget<TextFormField>(find.byType(TextFormField).at(1))
             .controller!
             .text,
         isEmpty);

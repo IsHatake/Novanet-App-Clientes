@@ -128,7 +128,10 @@ class TuyaService {
           code: 'TUYA_SESSION_REQUIRED',
           message: 'Inicia sesión en Hogar inteligente.');
     }
-    final prepared = await onboarding.prepare(uid, mode);
+    // Corporate backend accepts ez/ap/camera; BLE+Wi-Fi combo uses the same
+    // Tuya pairing token issued for ez.
+    final serverMode = mode == 'combo' ? 'ez' : mode;
+    final prepared = await onboarding.prepare(uid, serverMode);
     if (generation != _corporateGeneration) {
       throw PlatformException(
           code: 'PAIRING_CANCELLED', message: 'Preparación cancelada.');
@@ -189,6 +192,20 @@ class TuyaService {
   static Future<Map<String, dynamic>> scanWifiNetworks() async =>
       Map<String, dynamic>.from(await _deviceCall('scanWifiNetworks') as Map);
 
+  static Future<Map<String, dynamic>> startLocalDiscovery(
+      {int timeoutMs = 60000}) async {
+    final result = await _deviceCall('startLocalDiscovery', {
+      'timeoutMs': timeoutMs,
+    });
+    return result is Map
+        ? Map<String, dynamic>.from(result)
+        : <String, dynamic>{'started': false};
+  }
+
+  static Future<void> stopLocalDiscovery() async {
+    await _deviceCall('stopLocalDiscovery');
+  }
+
   static Future<void> cancelPairing() async {
     _corporateGeneration++;
     _corporatePreparation = null;
@@ -200,7 +217,8 @@ class TuyaService {
       {required int homeId,
       required String ssid,
       required String password,
-      required String mode}) async {
+      required String mode,
+      String? deviceUuid}) async {
     final prepared = _corporatePreparation;
     if (prepared == null ||
         prepared['mode'] != mode ||
@@ -219,6 +237,8 @@ class TuyaService {
         'ssid': ssid,
         'password': password,
         'mode': mode,
+        if (deviceUuid != null && deviceUuid.isNotEmpty)
+          'deviceUuid': deviceUuid,
       }) as Map);
       final verified = await onboarding.complete(
           prepared['ticket'] as String, device['id'] as String);

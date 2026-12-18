@@ -99,12 +99,9 @@ class _TuyaAuthScreenState extends State<TuyaAuthScreen>
   }
 
   bool _validIdentity() {
-    final country = _country.text.trim();
     final email = _email.text.trim();
-    if (!RegExp(r'^\d{1,4}$').hasMatch(country) ||
-        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      setState(
-          () => _error = 'Revisa el código de país y tu correo electrónico.');
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      setState(() => _error = 'Introduce un correo electrónico válido.');
       return false;
     }
     return true;
@@ -258,23 +255,6 @@ class _TuyaAuthScreenState extends State<TuyaAuthScreen>
         Form(
           key: _form,
           child: Column(children: [
-            TextFormField(
-              controller: _country,
-              enabled: !_busy,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Código internacional del país',
-                prefixIcon: Icon(Icons.public_outlined),
-                prefixText: '+',
-                helperText: 'Honduras: 504. Usa siempre el país de tu cuenta.',
-              ),
-              validator: (value) =>
-                  RegExp(r'^\d{1,4}$').hasMatch(value?.trim() ?? '')
-                      ? null
-                      : 'Introduce un código de país válido.',
-            ),
-            const SizedBox(height: 16),
             TextFormField(
               controller: _email,
               enabled: !_busy,

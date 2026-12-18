@@ -517,9 +517,26 @@ void main() {
     await tester.ensureVisible(find.byTooltip('Derecha'));
     await tester.pump();
     await tester.tap(find.byTooltip('Derecha'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(deviceCalls.singleWhere((c) => c.method == 'moveCamera').arguments,
         {'deviceId': 'test-camera', 'direction': '2'});
+    expect(
+        deviceCalls.where((c) => c.method == 'stopCameraMovement'), isNotEmpty);
+
+    // Holding a direction arrow keeps moving continuously and stops on release.
+    deviceCalls.clear();
+    final gesture =
+        await tester.startGesture(tester.getCenter(find.byTooltip('Izquierda')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(
+        deviceCalls.where((c) => c.method == 'moveCamera').length,
+        greaterThanOrEqualTo(3));
+    expect(deviceCalls.where((c) => c.method == 'stopCameraMovement'), isEmpty);
+    await gesture.up();
+    await tester.pump();
+    expect(deviceCalls.where((c) => c.method == 'stopCameraMovement'),
+        hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
 }

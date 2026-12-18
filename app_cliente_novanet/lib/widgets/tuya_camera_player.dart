@@ -32,8 +32,13 @@ class _TuyaCameraPlayerState extends State<TuyaCameraPlayer>
   bool _opened = false,
       _muted = true,
       _talking = false,
-      _busy = false,
-      _moving = false;
+      _busy = false;
+  String? _activeDirection;
+  bool _holding = false;
+  Timer? _holdTimer;
+  Timer? _moveHeartbeat;
+  Timer? _tapStopTimer;
+  int _moveGeneration = 0;
   int _quality = 2, _epoch = 0;
   String _state = 'stopped';
   String? _error;
@@ -361,9 +366,7 @@ class _TuyaCameraPlayerState extends State<TuyaCameraPlayer>
     } catch (_) {
       /* Platform view disposal also tears down the native session. */
     }
-    try {
-      await TuyaService.stopCameraMovement();
-    } catch (_) {}
+    await _stopMoveImmediately();
   }
 
   Future<void> _saveMedia(bool record) => _action((native) async {
@@ -438,25 +441,103 @@ class _TuyaCameraPlayerState extends State<TuyaCameraPlayer>
         }
       });
 
-  Future<void> _move(String direction) async {
-    if (_moving || !widget.online) return;
+  void _cancelMoveTimers() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _moveHeartbeat?.cancel();
+    _moveHeartbeat = null;
+    _tapStopTimer?.cancel();
+    _tapStopTimer = null;
+  }
+
+  Future<void> _startMove(String direction) async {
+    if (!widget.online) return;
+    if (_activeDirection == direction) return;
+    _cancelMoveTimers();
+    final generation = ++_moveGeneration;
+    _holding = false;
+    _holdTimer = Timer(const Duration(milliseconds: 250), () {
+      if (generation == _moveGeneration) _holding = true;
+    });
     _update(() {
-      _moving = true;
+      _activeDirection = direction;
       _error = null;
     });
+    await _sendMove(direction, generation);
+    if (!mounted || generation != _moveGeneration) return;
+    _moveHeartbeat = Timer.periodic(const Duration(milliseconds: 700), (_) {
+      if (!mounted || generation != _moveGeneration) return;
+      _sendMove(direction, generation);
+    });
+  }
+
+  Future<void> _sendMove(String direction, int generation) async {
     try {
       await TuyaService.moveCamera(widget.deviceId, direction);
     } on PlatformException catch (error) {
-      if (mounted) _update(() => _error = error.message);
+      if (mounted && generation == _moveGeneration) {
+        _cancelMoveTimers();
+        _holding = false;
+        _update(() {
+          _activeDirection = null;
+          _error = error.message;
+        });
+      }
     } catch (_) {
-      if (mounted) _update(() => _error = 'No se pudo mover la cámara.');
-    } finally {
-      if (mounted) _update(() => _moving = false);
+      if (mounted && generation == _moveGeneration) {
+        _cancelMoveTimers();
+        _holding = false;
+        _update(() {
+          _activeDirection = null;
+          _error = 'No se pudo mover la cámara.';
+        });
+      }
     }
+  }
+
+  Future<void> _endMove(String direction) async {
+    if (_activeDirection != direction) return;
+    final wasHolding = _holding;
+    _cancelMoveTimers();
+    _holding = false;
+    final generation = ++_moveGeneration;
+    if (mounted) {
+      _update(() => _activeDirection = null);
+    }
+    if (!wasHolding) {
+      // Short tap: let the camera complete a brief nudge before stopping.
+      _tapStopTimer = Timer(const Duration(milliseconds: 350), () {
+        if (generation == _moveGeneration) {
+          TuyaService.stopCameraMovement().catchError((Object _) {});
+        }
+      });
+      return;
+    }
+    try {
+      await TuyaService.stopCameraMovement();
+    } catch (_) {
+      if (mounted) {
+        _update(() => _error = 'No se pudo enviar la parada de movimiento.');
+      }
+    }
+  }
+
+  Future<void> _stopMoveImmediately() async {
+    _cancelMoveTimers();
+    _holding = false;
+    _moveGeneration++;
+    if (mounted && _activeDirection != null) {
+      _update(() => _activeDirection = null);
+    }
+    try {
+      await TuyaService.stopCameraMovement();
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    _cancelMoveTimers();
+    _moveGeneration++;
     tuyaRouteObserver.unsubscribe(this);
     _collapseVideo(rebuild: false);
     WidgetsBinding.instance.removeObserver(this);
@@ -502,6 +583,12 @@ class _TuyaCameraPlayerState extends State<TuyaCameraPlayer>
                 padding: const EdgeInsets.all(16),
                 onPressed: widget.online
                     ? () async {
+                        _cancelMoveTimers();
+                        _holding = false;
+                        _moveGeneration++;
+                        if (mounted && _activeDirection != null) {
+                          _update(() => _activeDirection = null);
+                        }
                         try {
                           await TuyaService.stopCameraMovement();
                         } catch (_) {
@@ -521,7 +608,7 @@ class _TuyaCameraPlayerState extends State<TuyaCameraPlayer>
                 '4', Icons.keyboard_arrow_down, 'Abajo', directions)
           ]),
           const SizedBox(height: 8),
-          const Text('Toca una flecha para girar',
+          const Text('Mantén presionada una flecha para girar',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 13)),
         ]));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -986,21 +1073,46 @@ class _TuyaCameraPlayerState extends State<TuyaCameraPlayer>
   }
 
   Widget _directionButton(String direction, IconData icon, String label,
-          List<String> supported) =>
-      Container(
-          margin: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withOpacity(0.15),
-              shape: BoxShape.circle),
-          child: IconButton(
-            tooltip: label,
-            padding: const EdgeInsets.all(12),
-            constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
-            onPressed:
-                widget.online && !_moving && supported.contains(direction)
-                    ? () => _move(direction)
-                    : null,
-            icon: Icon(icon),
-            iconSize: 28,
-          ));
+      List<String> supported) {
+    final enabled = widget.online && supported.contains(direction);
+    final active = _activeDirection == direction;
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: label,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: enabled ? (_) => _startMove(direction) : null,
+          onPointerUp: enabled ? (_) => _endMove(direction) : null,
+          onPointerCancel: enabled ? (_) => _endMove(direction) : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 100),
+            margin: const EdgeInsets.all(4),
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: !enabled
+                  ? Theme.of(context).disabledColor.withOpacity(0.08)
+                  : active
+                      ? scheme.primary
+                      : scheme.primary.withOpacity(0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              size: 28,
+              color: !enabled
+                  ? Theme.of(context).disabledColor
+                  : active
+                      ? scheme.onPrimary
+                      : scheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

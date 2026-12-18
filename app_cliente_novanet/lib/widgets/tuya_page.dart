@@ -139,9 +139,12 @@ class TuyaPage extends StatelessWidget {
                                 ],
                               )
                             : null,
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: children),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: children),
+                        ),
                       ),
                     ),
                   ),

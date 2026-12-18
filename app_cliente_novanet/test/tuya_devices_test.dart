@@ -124,6 +124,9 @@ void main() {
     wifiPermission = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(permissions, (call) async {
+      if (call.method == 'checkPermissionStatus') {
+        return 0;
+      }
       if (call.method == 'requestPermissions') {
         return {
           for (final id in call.arguments as List) id: wifiPermission ? 1 : 0
@@ -137,12 +140,17 @@ void main() {
         .setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       switch (call.method) {
+        case 'startLocalDiscovery':
+          return jsonEncode({'started': true});
+        case 'stopLocalDiscovery':
+          return 'null';
         case 'scanWifiNetworks':
           return jsonEncode({
             'cached': false,
             'networks': [
               {'ssid': 'Test Network', 'connected': true, 'secured': true},
-              {'ssid': 'Otra red', 'connected': false, 'secured': true}
+              {'ssid': 'Otra red', 'connected': false, 'secured': true},
+              {'ssid': 'SmartLife-4A2F', 'connected': false, 'secured': false}
             ]
           });
         case 'getCurrentUser':
@@ -203,7 +211,7 @@ void main() {
     await tester.tap(find.byTooltip('Buscar redes Wi-Fi'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text(ssid));
+    await tester.tap(find.widgetWithText(ListTile, ssid));
     await tester.pumpAndSettle();
   }
 
@@ -383,9 +391,43 @@ void main() {
   });
 
   testWidgets(
+      'Local discovery surfaces nearby Tuya hotspots and pre-fills connected 2.4 GHz Wi-Fi',
+      (tester) async {
+    expect(isTuyaDeviceHotspot('SmartLife-4A2F'), isTrue);
+    expect(isTuyaDeviceHotspot('SL-99AB'), isTrue);
+    expect(isTuyaDeviceHotspot('MiCasaWifi'), isFalse);
+
+    await open(tester, const TuyaPairingScreen(homeId: 10));
+    expect(find.text('Buscar dispositivos cercanos'), findsOneWidget);
+    await tester.ensureVisible(find.text('Buscar dispositivos cercanos'));
+    await tester.pump();
+    await tester.tap(find.text('Buscar dispositivos cercanos'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Detener búsqueda'), findsOneWidget);
+    expect(calls.where((c) => c.method == 'startLocalDiscovery'), hasLength(1));
+    expect(calls.where((c) => c.method == 'scanWifiNetworks'), hasLength(1));
+    expect(find.text('Red local · SmartLife-4A2F'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Agregar'));
+    await tester.tap(find.text('Agregar'));
+    await tester.pumpAndSettle();
+    final fields =
+        tester.widgetList<TextFormField>(find.byType(TextFormField)).toList();
+    expect(fields[0].controller!.text, 'Test Network');
+    expect(find.textContaining('SmartLife-4A2F'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
       'Wi-Fi selection clears the previous network password without preparing or pairing',
       (tester) async {
     await open(tester, const TuyaPairingScreen(homeId: 10));
+    await tap(tester, find.text('Enchufes, luces y sensores Wi-Fi'));
     expect(calls.where((c) => c.method == 'scanWifiNetworks'), isEmpty);
     await chooseWifi(tester, 'Test Network');
     await tester.enterText(find.byType(TextFormField).at(1), 'old password');
@@ -408,6 +450,7 @@ void main() {
       (tester) async {
     wifiPermission = false;
     await open(tester, const TuyaPairingScreen(homeId: 10));
+    await tap(tester, find.text('Enchufes, luces y sensores Wi-Fi'));
     await tap(tester, find.byTooltip('Buscar redes Wi-Fi'));
     expect(calls.where((c) => c.method == 'scanWifiNetworks'), isEmpty);
     expect(find.textContaining('Permite la ubicación precisa'), findsOneWidget);
@@ -421,12 +464,10 @@ void main() {
     final backend = TuyaService.onboarding as _Onboarding;
     backend.requireProof = true;
     await open(tester, const TuyaPairingScreen(homeId: 10));
-    await tap(tester, find.byType(DropdownButtonFormField<String>));
-    await tap(tester, find.text('Cámara Wi-Fi · código QR').last);
+    await tap(tester, find.text('Cámara Wi-Fi'));
     await chooseWifi(tester, 'Test Network');
     await tester.enterText(find.byType(TextFormField).at(1), 'test password');
-    await tap(tester, find.byType(Checkbox));
-    await tap(tester, find.text('Preparar conexión'));
+    await tap(tester, find.text('Siguiente'));
     expect(backend.sentCodes, 0);
     expect(calls.where((c) => c.method == 'preparePairing'), isEmpty);
     await tester.ensureVisible(find.text('Enviar código de verificación'));
@@ -438,30 +479,26 @@ void main() {
     await tester.enterText(
         find.widgetWithText(TextField, 'Código de seis dígitos'), '123456');
     await tester.tap(find.widgetWithText(FilledButton, 'Verificar'));
-    await tester.pumpAndSettle();
-    expect(backend.confirmed, true);
-    expect(calls.where((c) => c.method == 'preparePairing'), hasLength(1));
-    expect(calls.where((c) => c.method == 'startPairing'), isEmpty);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-  });
-  testWidgets(
-      'Camera QR pairing prepares first, starts only on request, and can cancel',
-      (tester) async {
-    await open(tester, const TuyaPairingScreen(homeId: 10));
-    await tap(tester, find.byType(DropdownButtonFormField<String>));
-    await tap(tester, find.text('Cámara Wi-Fi · código QR').last);
-    await chooseWifi(tester, 'Test Network');
-    await tester.enterText(find.byType(TextFormField).at(1), 'test password');
-    await tap(tester, find.byType(Checkbox));
-    await tap(tester, find.text('Preparar conexión'));
-    expect(calls.where((c) => c.method == 'preparePairing'), hasLength(1));
-    expect(calls.where((c) => c.method == 'startPairing'), isEmpty);
-    await tester.ensureVisible(find.text('Buscar y agregar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Buscar y agregar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    expect(backend.confirmed, true);
+    expect(calls.where((c) => c.method == 'preparePairing'), hasLength(1));
+    expect(calls.where((c) => c.method == 'startPairing'), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+  testWidgets(
+      'Camera QR pairing prepares and starts in one step, and can cancel cleanly',
+      (tester) async {
+    await open(tester, const TuyaPairingScreen(homeId: 10));
+    await tap(tester, find.text('Cámara Wi-Fi'));
+    await chooseWifi(tester, 'Test Network');
+    await tester.enterText(find.byType(TextFormField).at(1), 'test password');
+    await tester.ensureVisible(find.text('Siguiente'));
+    await tester.tap(find.text('Siguiente'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(calls.where((c) => c.method == 'preparePairing'), hasLength(1));
     expect(calls.singleWhere((c) => c.method == 'startPairing').arguments, {
       'homeId': 20,
       'ssid': 'Test Network',
@@ -473,7 +510,7 @@ void main() {
     await tester.tap(find.text('Cancelar búsqueda'));
     await tester.pumpAndSettle();
     expect(calls.where((c) => c.method == 'cancelPairing'), hasLength(1));
-    expect(find.text('Preparar conexión'), findsOneWidget);
+    expect(find.text('Siguiente'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
