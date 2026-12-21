@@ -35,6 +35,7 @@ class _NotificationindexState extends State<Notificationindex> {
       final response = await http.get(Uri.parse(
           'https://api.novanetgroup.com/api/Novanet/Usuario/Notificaciones?fiIDEquifax=$fiIDCuentaFamiliar'));
 
+<<<<<<< Updated upstream
       if (response.statusCode == 200) {
         final List<dynamic> notificacionesJson =
             jsonDecode(response.body)['data'];
@@ -56,6 +57,35 @@ class _NotificationindexState extends State<Notificationindex> {
       } else {
         throw Exception('Failed to load notifications');
       }
+=======
+  Future<void> _load() async {
+    if (_loading || _deleting.isNotEmpty) return;
+    setState(() {
+      _loading = true;
+      _error = false;
+      _revealed = null;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final account = int.tryParse(prefs.getString('fiIDCliente') ?? '') ?? 0;
+      final data = account > 0
+          ? await _request('Notificaciones', {'fiIDEquifax': '$account'}) as List
+          : const [];
+      final notices = data
+          .where((n) => n['fbVisibilidad'] != false)
+          .map((n) => _Notice(n))
+          .toList()
+        ..sort((a, b) => b.sent.compareTo(a.sent));
+      if (!mounted) return;
+      _items
+        ..clear()
+        ..addAll(notices);
+    } catch (_) {
+      _error = true;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+>>>>>>> Stashed changes
     }
   }
 

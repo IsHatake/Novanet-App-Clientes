@@ -1,65 +1,30 @@
 // ignore_for_file: use_build_context_synchronously, camel_case_types, sized_box_for_whitespace, non_constant_identifier_names, file_names
 
 import 'dart:convert';
-import 'package:app_cliente_novanet/service/signalRChat_Service.dart';
-import 'package:app_cliente_novanet/utils/normaltextfild.dart';
+import 'package:app_cliente_novanet/service/chat_local.dart';
 import 'package:cherry_toast/cherry_toast.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:app_cliente_novanet/home/home.dart';
-import 'package:app_cliente_novanet/toastconfig/toastconfig.dart';
 import 'package:http/http.dart' as http;
 import 'package:app_cliente_novanet/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:app_cliente_novanet/utils/transicion_home.dart';
 
-Future<void> fetchLogin(
+// Devuelve true cuando la sesión se inició y ya se está pasando al Home.
+// La pantalla de login muestra su propia carga (el botón se convierte en un
+// círculo con indicador), así que aquí ya no se abre ningún diálogo.
+// [origenTransicion]: punto de la pantalla desde donde nace la transición
+// animada al Home (normalmente el centro del botón "Iniciar sesión").
+Future<bool> fetchLogin(
   BuildContext context,
   String fcUsuarioAcceso,
   String fcPassword,
   bool fbprincipal,
   Color backgroundColor,
-  Color color,
-) async {
-  // Mostrar dialog de animación "Iniciando sesión" relacionado con internet (ondas WiFi)
-  showDialog(
-  context: context,
-  barrierDismissible: false,
-  builder: (BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          
-          child: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SpinKitWave(
-                color: Colors.white,
-                size: 60.0,
-              ),
-              SizedBox(height: 20),
-              Text(
-                'Iniciando sesión...',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  },
-);
-
-
+  Color color, {
+  Offset? origenTransicion,
+}) async {
   try {
     final prefs = await SharedPreferences.getInstance();
 
@@ -67,12 +32,19 @@ Future<void> fetchLogin(
     prefs.setString("UsuarioCache", fcUsuarioAcceso);
     prefs.setString("ContraseniaCache", fcPassword);
 
-    final response = await http.get(Uri.parse(
-      '${apiUrl}Login/LoginApp?fcUsuarioAcceso=$fcUsuarioAcceso&fcPassword=$fcPassword&fbprincipal=$fbprincipal',
-    ));
-
-    // Cerrar el dialog de animación
-    Navigator.of(context).pop();
+    final response = chatLocal
+        ? await http.post(chatBase.resolve('/api/Novanet/Login/LoginAppLocal'),
+            body: {
+                'fcUsuarioAcceso': fcUsuarioAcceso,
+                'fcPassword': fcPassword,
+                'fbprincipal': fbprincipal.toString(),
+              })
+        : await http.get(Uri.parse('${apiUrl}Login/LoginApp').replace(
+            queryParameters: {
+                'fcUsuarioAcceso': fcUsuarioAcceso,
+                'fcPassword': fcPassword,
+                'fbprincipal': fbprincipal.toString(),
+              }));
 
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
@@ -87,7 +59,7 @@ Future<void> fetchLogin(
         ).any((e) => e);
 
         if (isLoginValido) {
-          final loginData = (data.length > 0 && data[0].isNotEmpty) ? data[0][0] : {};
+          final loginData = (data.isNotEmpty && data[0].isNotEmpty) ? data[0][0] : {};
           final identidadData = (data.length > 1 && data[1].isNotEmpty) ? data[1][0] : {};
           final llaveUnica = (data.length > 5 && data[5].isNotEmpty)
               ? data[5][0]["fcLlaveUnica"] ?? ''
@@ -114,13 +86,22 @@ Future<void> fetchLogin(
             }
           }
 
+<<<<<<< Updated upstream
           // Navegar al Home
           Navigator.pushReplacement(
+=======
+          // La sesión autenticada comienza con el Home como raíz, con una
+          // transición animada (círculo naranja, saludo y entrada del Home).
+          Navigator.pushAndRemoveUntil(
+>>>>>>> Stashed changes
             context,
-            MaterialPageRoute(
-              builder: (context) => Home(fbprincipal: fbprincipal),
+            rutaEntradaHome(
+              Home(fbprincipal: fbprincipal, chatTicket: response.headers['x-chat-ticket']),
+              origen: origenTransicion,
+              nombre: loginData["fcNombreUsuario"]?.toString() ?? '',
             ),
           );
+          return true;
         } else {
           // Credenciales inválidas
           CherryToast.warning(
@@ -158,8 +139,6 @@ Future<void> fetchLogin(
       ).show(context);
     }
   } catch (e) {
-    // Cerrar el dialog en caso de error
-    Navigator.of(context).pop();
     if (kDebugMode) print(e);
     CherryToast.warning(
       backgroundColor: backgroundColor,
@@ -171,6 +150,7 @@ Future<void> fetchLogin(
       borderRadius: 5,
     ).show(context);
   }
+  return false;
 }
 
 

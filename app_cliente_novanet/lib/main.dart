@@ -1,4 +1,9 @@
+<<<<<<< Updated upstream
 import 'package:app_cliente_novanet/service/background_signalr_service.dart';
+=======
+import 'service/chat_local.dart';
+import 'service/tuya_navigation.dart';
+>>>>>>> Stashed changes
 import 'package:app_cliente_novanet/service/notificaciones_Service.dart';
 import 'package:app_cliente_novanet/service/signalRChat_Service.dart';
 import 'package:app_cliente_novanet/service/signalR_Service.dart';
@@ -13,6 +18,7 @@ final signalR = SignalRService("https://api.novanetgroup.com/notificaciones");
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await configurarChatLocal();
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
   ]);

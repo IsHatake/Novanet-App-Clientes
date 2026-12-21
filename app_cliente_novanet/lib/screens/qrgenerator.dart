@@ -1,21 +1,33 @@
-// ignore_for_file: non_constant_identifier_names, deprecated_member_use, empty_catches
+// ignore_for_file: non_constant_identifier_names, deprecated_member_use
+
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:app_cliente_novanet/utils/colornotifire.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
-import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../utils/color.dart';
+import 'qrgenerator_icons.dart';
+
+// Diseño "Novanet · Compartir con familiar". Todos los colores salen de
+// ColorNotifire para que funcione en modo claro y oscuro. El área del QR es
+// siempre blanca y el texto sobre el botón naranja siempre oscuro (#1C1C1C).
+Color get _onAccent => darkColor;
+const Color _qrBackground = Colors.white;
 
 class QrCodeGenerator extends StatefulWidget {
   const QrCodeGenerator({Key? key}) : super(key: key);
 
   @override
+  // ignore: library_private_types_in_public_api
   _QrCodeGeneratorState createState() => _QrCodeGeneratorState();
 }
 
@@ -23,6 +35,24 @@ class _QrCodeGeneratorState extends State<QrCodeGenerator> {
   late ColorNotifire notifire;
   final GlobalKey _globalKey = GlobalKey();
   late String fcIdentidad = '';
+  bool _cargando = true;
+  bool _compartiendo = false;
+
+  static const _pasos = [
+    ['Descargar Novanet', 'Instala y abre la app en su teléfono.'],
+    [
+      'Abrir el lector QR',
+      'En la pantalla de inicio de sesión, toca “QR Usuario Familiar”.'
+    ],
+    [
+      'Escanear y llenar sus datos',
+      'Escanea este QR desde tu pantalla y completa el formulario.'
+    ],
+    [
+      'Confirmar su correo',
+      'Busca el código en el correo que registró e ingrésalo en la app.'
+    ],
+  ];
 
   @override
   void initState() {
@@ -36,12 +66,16 @@ class _QrCodeGeneratorState extends State<QrCodeGenerator> {
     notifire.setIsDark = previousState;
 
     String Identidad = prefs.getString("fcIdentidad") ?? '';
+    if (!mounted) return;
     setState(() {
       fcIdentidad = Identidad;
+      _cargando = false;
     });
   }
 
   Future<void> _captureAndSharePng() async {
+    if (_compartiendo || _cargando) return;
+    setState(() => _compartiendo = true);
     try {
       RenderRepaintBoundary boundary = _globalKey.currentContext!
           .findRenderObject() as RenderRepaintBoundary;
@@ -54,133 +88,229 @@ class _QrCodeGeneratorState extends State<QrCodeGenerator> {
       final file = await File('${tempDir.path}/qr_code.png').create();
       await file.writeAsBytes(pngBytes);
 
-
-        final String shareText = 'Descarga la Aplicación de Novanet\n'
-                'Play Store : https://play.google.com/store/apps/details?id=com.prestaditonovanet.novanet\n\n'
-                'App Store : https://apps.apple.com/hn/app/novanet/id6736670238\n\n'
-                'O escanea este QR para registrarte como usuario familiar.';
-              await Share.shareXFiles(
+      const String shareText = 'Descarga la Aplicación de Novanet\n'
+          'Play Store : https://play.google.com/store/apps/details?id=com.prestaditonovanet.novanet\n\n'
+          'App Store : https://apps.apple.com/hn/app/novanet/id6736670238\n\n'
+          'O escanea este QR para registrarte como usuario familiar.';
+      await Share.shareXFiles(
         [XFile(file.path)],
         text: shareText,
       );
     } catch (e) {
+      debugPrint('Error al compartir QR: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo compartir el QR')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _compartiendo = false);
     }
   }
+
+  TextStyle _inter(Color color, double size,
+          {FontWeight weight = FontWeight.w400, double? lineHeight}) =>
+      GoogleFonts.inter(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: lineHeight == null ? null : lineHeight / size,
+      );
+
+  Color get _text => notifire.getdarkscolor;
+  Color get _muted => notifire.getdarkgreycolor;
+  Color get _accent => notifire.getbluecolor;
 
   @override
   Widget build(BuildContext context) {
     notifire = Provider.of<ColorNotifire>(context, listen: true);
 
-    return Scaffold(
-      backgroundColor: notifire.getprimerycolor,
-      appBar: AppBar(
-        elevation: 0,
-        centerTitle: true,
-        title: Text(
-          'Comparte con Familiar',
-          style: TextStyle(
-            fontSize: 15,
-            fontFamily: 'Gilroy Bold',
-            color: notifire.getdarkscolor,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-        backgroundColor: notifire.getbackcolor,
-        leading: GestureDetector(
-          onTap: () {
-            Navigator.pop(context);
-          },
-          child: Container(
-            height: 40,
-            width: 40,
-            margin: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              border: Border.all(color: notifire.getwhite),
-            ),
-            child: Icon(Icons.arrow_back, color: notifire.getdarkscolor),
-          ),
-        ),
-        actions: const [
-          // IconButton(
-          //   icon: Icon(Icons.share, color: notifire.getwhite),
-          //   onPressed: _captureAndSharePng,
-          // ),
-        ],
-      ),
-      body: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Botón de compartir fuera del contenedor blanco
-          ElevatedButton.icon(
-            onPressed: _captureAndSharePng,
-            icon: const Icon(Icons.share, color: Colors.white),
-            label: const Text('Compartir QR y Links de Descarga',
-                style: TextStyle(color: Colors.white)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: notifire.getorangeprimerycolor,
-            ),
-          ),
-          const SizedBox(height: 20),
-          Center(
-            child: RepaintBoundary(
-              key: _globalKey,
-              child: Container(
-                color: Colors.white,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset('images/logos.png', height: 100),
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        border:
-                            Border.all(color: notifire.getorangeprimerycolor),
-                        borderRadius: BorderRadius.circular(8),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: notifire.isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: notifire.getprimerycolor,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildNavBar(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tu familia,\nmás conectada.',
+                        style: GoogleFonts.manrope(
+                          fontWeight: FontWeight.w800,
+                          color: _text,
+                          fontSize: 28,
+                          letterSpacing: -0.8,
+                          height: 34 / 28,
+                        ),
                       ),
-                      child: Column(
-                        children: [
-                          Text(
-                            'Escanéame',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: notifire.getorangeprimerycolor,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          QrCode(fcIdentidad: fcIdentidad),
-                        ],
+                      const SizedBox(height: 8),
+                      Text(
+                        'Muestra este QR a tu familiar o envíaselo para que cree su propio usuario.',
+                        style: _inter(_muted, 13, lineHeight: 19),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Instrucciones:',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: notifire.getorangeprimerycolor,
+                      const SizedBox(height: 24),
+                      _buildQrCard(),
+                      const SizedBox(height: 24),
+                      _buildShareButton(),
+                      const SizedBox(height: 24),
+                      Text('Tu familiar solo debe:',
+                          style: _inter(_text, 17,
+                              weight: FontWeight.w700, lineHeight: 25)),
+                      for (var i = 0; i < _pasos.length; i++) ...[
+                        const SizedBox(height: 20),
+                        _buildPaso(i + 1, _pasos[i][0], _pasos[i][1]),
+                      ],
+                      const SizedBox(height: 24),
+                      Text(
+                        '¿Le enviaste el QR? Debe abrirlo en otra pantalla para escanearlo con su teléfono.',
+                        style: _inter(_muted, 11, lineHeight: 16),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      '1. Descarga y abre la aplicación de Novanet.\n'
-                      '2. Selecciona la opción de QR Usuario Familiar en el Inicio de Sesión.\n'
-                      '3. El usuario familiar debe escanear el código QR mostrado arriba.\n'
-                      '4. Llena el Formulario con los datos solicitados.\n'
-                      '5. Ingresa el Token enviado al correo ingresado.\n',
-                      style: TextStyle(fontSize: 15, color: Colors.black87),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
+
+  Widget _buildNavBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 20, 4),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Regresar',
+              onPressed: () => Navigator.maybePop(context),
+              icon: QrGenIcon(QrGenIcons.arrowLeft, size: 22, color: _text),
+            ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Text('Compartir con familiar',
+                  style: _inter(_text, 17,
+                      weight: FontWeight.w700, lineHeight: 25)),
+            ),
+          ],
+        ),
+      );
+
+  Widget _buildQrCard() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          color: notifire.getbackcolor,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          children: [
+            Text('QR de tu cuenta familiar',
+                textAlign: TextAlign.center,
+                style:
+                    _inter(_text, 14, weight: FontWeight.w600, lineHeight: 20)),
+            const SizedBox(height: 14),
+            // Lo que queda dentro del RepaintBoundary es la imagen que se
+            // comparte: fondo blanco con el QR, legible en cualquier tema.
+            RepaintBoundary(
+              key: _globalKey,
+              child: Container(
+                height: 240,
+                width: 240,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _qrBackground,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: _cargando
+                    ? SizedBox(
+                        height: 28,
+                        width: 28,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.4, color: _accent),
+                      )
+                    : QrCode(fcIdentidad: fcIdentidad),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _buildShareButton() => SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: ElevatedButton(
+          onPressed:
+              (_compartiendo || _cargando) ? null : _captureAndSharePng,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: notifire.getorangeprimerycolor,
+            disabledBackgroundColor:
+                (notifire.getorangeprimerycolor as Color).withOpacity(0.6),
+            foregroundColor: _onAccent,
+            elevation: 0,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          child: _compartiendo
+              ? SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.2, color: _onAccent),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    QrGenIcon(QrGenIcons.share, size: 20, color: _onAccent),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text('Compartir QR y enlaces',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              _inter(_onAccent, 14, weight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+        ),
+      );
+
+  Widget _buildPaso(int numero, String titulo, String detalle) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 30,
+            width: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: notifire.getpurplcolor,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text('$numero',
+                style: _inter(_accent, 12, weight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titulo,
+                    style: _inter(_text, 13,
+                        weight: FontWeight.w600, lineHeight: 19)),
+                const SizedBox(height: 4),
+                Text(detalle, style: _inter(_muted, 12, lineHeight: 17)),
+              ],
+            ),
+          ),
+        ],
+      );
 }
 
 class QrCode extends StatelessWidget {
@@ -195,6 +325,11 @@ class QrCode extends StatelessWidget {
           'https://novanetgroup.com/NovanetApp/formulario_usuario_secundario.html?id=$fcIdentidad',
       version: QrVersions.auto,
       size: 200.0,
+      padding: EdgeInsets.zero,
+      backgroundColor: _qrBackground,
+      eyeStyle: QrEyeStyle(eyeShape: QrEyeShape.square, color: darkColor),
+      dataModuleStyle: QrDataModuleStyle(
+          dataModuleShape: QrDataModuleShape.square, color: darkColor),
     );
   }
 }

@@ -1,3 +1,8 @@
+<<<<<<< Updated upstream
+=======
+import '../screens/chat_soporte.dart';
+import 'home_reference_icons.dart';
+>>>>>>> Stashed changes
 import 'dart:convert';
 import 'dart:ui';
 import 'package:app_cliente_novanet/screens/monitoreo_camarasscreen.dart';
@@ -34,8 +39,13 @@ import '../utils/media.dart';
 
 class Home extends StatefulWidget {
   final bool fbprincipal;
+<<<<<<< Updated upstream
   const Home({Key? key, required this.fbprincipal}) : super(key: key);
 
+=======
+  final String? chatTicket;
+  const Home({Key? key, required this.fbprincipal, this.chatTicket}) : super(key: key);
+>>>>>>> Stashed changes
   @override
   State<Home> createState() => _HomeState();
 }
@@ -320,7 +330,97 @@ Widget _notificationIcon(hasNotifications) {
             ],
           ),
         ],
+<<<<<<< Updated upstream
       );
+=======
+        const SizedBox(height: 16),
+        if (_services.isEmpty)
+          const HomeEmptyState(
+              title: 'Todavía no hay servicios.',
+              message: 'Aquí podrás consultar los detalles de tus servicios.'),
+        if (_services.isNotEmpty)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: FocusCarousel(
+                  itemCount: _services.length,
+                  itemBuilder: (context, i, collapse) => HomeServiceCard(
+                      key: ValueKey(
+                          'service-${_services[i]['fcIDPrestamo']}-$i'),
+                      service: _services[i],
+                      collapse: _services.length > 1 ? collapse : null,
+                      onLocation: () => _openGoogleMaps(
+                          _services[i]['fcGeolocalizacion']?.toString())))),
+      ]);
+  Widget _help(HomeColors c) => Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Estamos para ayudarte.', style: homeTitle(c, size: 28)),
+        const SizedBox(height: 12),
+        Text(
+            'Comunícate con Novanet por WhatsApp, llámanos o consulta nuestras guías.',
+            style: homeText(c, color: c.muted)),
+        const SizedBox(height: 24),
+        HomePanel(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+              Text('Comunícate con Novanet', style: homeTitle(c, size: 20)),
+              const SizedBox(height: 8),
+              Text('Escríbenos para recibir ayuda con tu servicio o tus pagos.',
+                  style: homeText(c, color: c.muted)),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => ChatSoporte(ticket: widget.chatTicket))),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('Chat con soporte'),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF145798),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.all(16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)))),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                  onPressed: _openWhatsApp,
+                  icon: Image.asset('images/wp.png', height: 24, width: 24),
+                  label: Text('WhatsApp',
+                      style: homeText(c,
+                          weight: FontWeight.w700, color: Colors.white)),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF128C4A),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.all(16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)))),
+              const SizedBox(height: 12),
+              _buildCallButton(),
+            ])),
+        const SizedBox(height: 20),
+        HomePanel(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+              Text('Guías para tu servicio', style: homeTitle(c, size: 20)),
+              const SizedBox(height: 8),
+              Text('Encuentra instrucciones para usar la app y sus funciones.',
+                  style: homeText(c, color: c.muted)),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                  onPressed: () => _launchUrlManual(
+                      'https://novanetgroup.com/NovanetApp/Manuales/Index.html'),
+                  icon: const HomeIcon(Icons.help_outline_rounded),
+                  label: Text('Manual de ayuda',
+                      style: homeText(c, weight: FontWeight.w600)),
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: c.text,
+                      side: BorderSide(color: c.border),
+                      padding: const EdgeInsets.all(16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)))),
+            ])),
+      ]));
+>>>>>>> Stashed changes
 
   Widget _buildPaymentCard(
       double height,
@@ -944,6 +1044,7 @@ Widget _notificationIcon(hasNotifications) {
   Future<void> _showWPDialog(BuildContext context) async {
     await showDialog(
       context: context,
+<<<<<<< Updated upstream
       builder: (_) => Dialog(
         backgroundColor: Colors.transparent,
         child: SingleChildScrollView(
@@ -961,13 +1062,206 @@ Widget _notificationIcon(hasNotifications) {
             ),
             margin: const EdgeInsets.all(15),
             padding: const EdgeInsets.all(20),
+=======
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Encabezado: ícono + cerrar
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: _kContactCream,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.headset_mic_outlined,
+                          size: 24,
+                          color: _kContactIcon,
+                        ),
+                      ),
+                    ),
+                    Material(
+                      color: _kContactLightGray,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(dialogContext),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Center(
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: _kContactGray,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
+                // Título y descripción
+                Text(
+                  'Opciones de contacto',
+                  style: GoogleFonts.manrope(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.7,
+                    color: _kContactDark,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Elige cómo quieres comunicarte con nosotros.',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    height: 1.5,
+                    color: _kContactGray,
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // WhatsApp: misma acción que antes (_buildWPButton con 'WHATSAPP')
+                _buildWPButton('WHATSAPP', 'WHATSAPP'),
+                const SizedBox(height: 12),
+                // Llamar: misma acción que _buildCallButton
+                _ContactOptionCard(
+                  icon: const Icon(
+                    Icons.phone_outlined,
+                    size: 22,
+                    color: _kContactDark,
+                  ),
+                  title: 'Llamar',
+                  subtitle: 'Llámanos al +504 2504-6682',
+                  subtitleColor: _kContactBrown,
+                  gradient: const LinearGradient(
+                    begin: Alignment(0.966, -0.259),
+                    end: Alignment(-0.966, 0.259),
+                    colors: [_kContactYellow, _kContactOrange],
+                    stops: [0.1749, 0.8251],
+                  ),
+                  onTap: () =>
+                      _makePhoneCall('+50425046682'), // Prefijo internacional agregado
+                ),
+                const SizedBox(height: 24),
+
+                // Cancelar
+                SizedBox(
+                  height: 44,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _kContactGray,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      'Cancelar',
+                      style: GoogleFonts.inter(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: _kContactGray,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWPButton(String label, String option) => _ContactOptionCard(
+        onTap: () async {
+          if (option == 'WHATSAPP') {
+            if (!await launchUrl(Uri.parse(
+                'https://api.whatsapp.com/send/?phone=50489081273&text&type=phone_number&app_absent=0'))) {
+              throw Exception(
+                  'Could not launch https://api.whatsapp.com/send/?phone=50489081273&text&type=phone_number&app_absent=0');
+            }
+          } else {
+            widget.fbprincipal
+                ? _showWPDialogNumeroTexto(context, option)
+                : _showWPDialogNumero(context, option);
+          }
+        },
+        icon: option == 'WHATSAPP'
+            ? Image.asset('images/wp.png', height: 22, width: 22)
+            : const Icon(
+                Icons.support_agent_outlined,
+                size: 22,
+                color: _kContactDark,
+              ),
+        title: option == 'WHATSAPP'
+            ? 'WhatsApp'
+            : label[0] + label.substring(1).toLowerCase(),
+        subtitle: option == 'WHATSAPP'
+            ? 'Escríbenos por WhatsApp'
+            : 'Escríbenos para recibir ayuda',
+        subtitleColor: _kContactGray,
+        backgroundColor: _kContactLightGray,
+      );
+
+  Future<void> dialogUsuariosFamiliares(BuildContext context) async {
+    // Misma estética que el diálogo "Opciones de contacto" (_showWPDialog)
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+>>>>>>> Stashed changes
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+<<<<<<< Updated upstream
+=======
+                // Encabezado: ícono + cerrar
+>>>>>>> Stashed changes
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+<<<<<<< Updated upstream
                     Text(
                       'Opciones de Contacto',
                       style: TextStyle(
@@ -1000,6 +1294,137 @@ Widget _notificationIcon(hasNotifications) {
                         color: notifire.getorangeprimerycolor,
                         fontFamily: 'Gilroy Medium',
                         fontSize: height * 0.016,
+=======
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: _kContactCream,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.group_outlined,
+                          size: 24,
+                          color: _kContactIcon,
+                        ),
+                      ),
+                    ),
+                    Material(
+                      color: _kContactLightGray,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(dialogContext),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Center(
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: _kContactGray,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
+                // Título y descripción
+                Text(
+                  'Usuarios familiares',
+                  style: GoogleFonts.manrope(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.7,
+                    color: _kContactDark,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Elige cómo quieres gestionar tus usuarios familiares.',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    height: 1.5,
+                    color: _kContactGray,
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Comparte con familiar: genera un código QR
+                _ContactOptionCard(
+                  icon: const Icon(
+                    Icons.qr_code_rounded,
+                    size: 22,
+                    color: _kContactDark,
+                  ),
+                  title: 'Comparte con familiar',
+                  subtitle: 'Genera un código QR para invitar',
+                  subtitleColor: _kContactGray,
+                  backgroundColor: _kContactLightGray,
+                  onTap: () {
+                    Navigator.pop(dialogContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const QrCodeGenerator(),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                // Ver usuarios familiares
+                _ContactOptionCard(
+                  icon: const Icon(
+                    Icons.people_alt_outlined,
+                    size: 22,
+                    color: _kContactDark,
+                  ),
+                  title: 'Ver usuarios familiares',
+                  subtitle: 'Consulta y administra tus familiares',
+                  subtitleColor: _kContactBrown,
+                  gradient: const LinearGradient(
+                    begin: Alignment(0.966, -0.259),
+                    end: Alignment(-0.966, 0.259),
+                    colors: [_kContactYellow, _kContactOrange],
+                    stops: [0.1749, 0.8251],
+                  ),
+                  onTap: () {
+                    Navigator.pop(dialogContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => usuarios_Screen(
+                          fbprincipal: widget.fbprincipal,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 24),
+
+                // Cancelar
+                SizedBox(
+                  height: 44,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _kContactGray,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      'Cancelar',
+                      style: GoogleFonts.inter(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: _kContactGray,
+>>>>>>> Stashed changes
                       ),
                     ),
                   ),
@@ -1012,6 +1437,7 @@ Widget _notificationIcon(hasNotifications) {
     );
   }
 
+<<<<<<< Updated upstream
   Widget _buildWPButton(String label, String option) => GestureDetector(
         onTap: ()async => {
 
@@ -1247,6 +1673,8 @@ Widget buildButtonUsuarios(
   );
 }
 
+=======
+>>>>>>> Stashed changes
   Widget _buildCallButton() => GestureDetector(
         onTap: () =>
             _makePhoneCall('+50425046682'), // Prefijo internacional agregado

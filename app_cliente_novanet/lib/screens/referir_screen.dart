@@ -1,20 +1,28 @@
 import 'dart:convert';
 import 'package:app_cliente_novanet/api.dart';
-import 'package:app_cliente_novanet/utils/button.dart';
-import 'package:app_cliente_novanet/utils/media.dart';
 import 'package:cherry_toast/cherry_toast.dart';
 import 'package:cherry_toast/resources/arrays.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:app_cliente_novanet/utils/colornotifire.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
-import '../toastconfig/toastconfig.dart';
+
+import '../utils/color.dart';
+import 'referidos_icons.dart';
+
+// Diseño "Novanet · Referidos / Referir amigo". Todos los colores salen de
+// ColorNotifire para que funcione en modo claro y oscuro. El texto sobre el
+// botón naranja es siempre oscuro (#1C1C1C en el diseño = darkColor).
+Color get _onAccent => darkColor;
 
 class ReferirScreen extends StatefulWidget {
   const ReferirScreen({Key? key}) : super(key: key);
 
   @override
+  // ignore: library_private_types_in_public_api
   _ReferirScreenState createState() => _ReferirScreenState();
 }
 
@@ -22,87 +30,128 @@ class _ReferirScreenState extends State<ReferirScreen> {
   late ColorNotifire notifire;
   final TextEditingController name = TextEditingController();
   final TextEditingController numberphone = TextEditingController();
+  final FocusNode _nameFocus = FocusNode();
+  final FocusNode _phoneFocus = FocusNode();
+  bool _enviando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameFocus.addListener(() => setState(() {}));
+    _phoneFocus.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    numberphone.dispose();
+    _nameFocus.dispose();
+    _phoneFocus.dispose();
+    super.dispose();
+  }
+
+  TextStyle _inter(Color color, double size,
+          {FontWeight weight = FontWeight.w400, double? lineHeight}) =>
+      GoogleFonts.inter(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: lineHeight == null ? null : lineHeight / size,
+      );
+
+  Color get _text => notifire.getdarkscolor;
+  Color get _muted => notifire.getdarkgreycolor;
+  Color get _accent => notifire.getbluecolor;
 
   @override
   Widget build(BuildContext context) {
     notifire = Provider.of<ColorNotifire>(context);
-    final height = MediaQuery.of(context).size.height;
-    final width = MediaQuery.of(context).size.width;
 
-    return Scaffold(
-      backgroundColor: notifire.getprimerycolor,
-      appBar: AppBar(
-        elevation: 0,
-        centerTitle: true,
-        title: Text(
-          'Referir',
-          style: TextStyle(
-            fontFamily: 'Gilroy Bold',
-            fontSize: height * 0.025,
-            color: notifire.getbackcolor,
-          ),
-        ),
-        backgroundColor: notifire.getorangeprimerycolor,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: notifire.getbackcolor),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: Container(
-        color: notifire.getprimerycolor,
-        padding: EdgeInsets.symmetric(horizontal: width * 0.06, vertical: height * 0.02),
-        child: SingleChildScrollView(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: notifire.isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: notifire.getprimerycolor,
+        body: SafeArea(
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Image.asset(
-                'images/referidos.png',
-                height: height * 0.25,
-                width: height * 0.25,
-              ),
-              SizedBox(height: height * 0.03),
-              Text(
-                '¡Invita a un amigo!',
-                style: TextStyle(
-                  fontFamily: 'Gilroy Bold',
-                  fontSize: height * 0.028,
-                  color: notifire.getdarkscolor,
-                ),
-              ),
-              SizedBox(height: height * 0.01),
-              Text(
-                'Comparte los beneficios con alguien que conoces',
-                style: TextStyle(
-                  fontFamily: 'Gilroy Medium',
-                  fontSize: height * 0.018,
-                  color: notifire.getdarkscolor.withOpacity(0.7),
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: height * 0.04),
-              _buildTextField(
-                controller: name,
-                label: 'Nombre del Referido',
-                icon: Icons.person,
-                keyboardType: TextInputType.text,
-              ),
-              SizedBox(height: height * 0.02),
-              _buildTextField(
-                controller: numberphone,
-                label: 'Número de Teléfono',
-                icon: Icons.phone,
-                keyboardType: TextInputType.number,
-                maxLength: 8,
-              ),
-              SizedBox(height: height * 0.04),
-              GestureDetector(
-                onTap: _validarYEnviar,
-                child: Custombutton.button(
-                  notifire.getorangeprimerycolor,
-                  'Confirmar',
-                  width * 0.9,
-                  
+              _buildNavBar(),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => FocusScope.of(context).unfocus(),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 36),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          height: 64,
+                          width: 64,
+                          decoration: BoxDecoration(
+                            color: notifire.getpurplcolor,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Center(
+                            child: ReferidosIcon(RfIcons.userPlus,
+                                size: 30, color: _accent),
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        Text(
+                          'Una buena conexión empieza contigo.',
+                          style: GoogleFonts.manrope(
+                            fontWeight: FontWeight.w800,
+                            color: _text,
+                            fontSize: 28,
+                            letterSpacing: -0.8,
+                            height: 34 / 28,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Comparte Novanet con alguien que conoces. Ingresa sus datos para registrar el referido.',
+                          style: _inter(_muted, 13, lineHeight: 19),
+                        ),
+                        const SizedBox(height: 28),
+                        _buildField(
+                          label: 'Nombre del referido',
+                          hint: 'Escribe su nombre completo',
+                          icon: RfIcons.user,
+                          controller: name,
+                          focusNode: _nameFocus,
+                          keyboardType: TextInputType.name,
+                          textCapitalization: TextCapitalization.words,
+                          textInputAction: TextInputAction.next,
+                          onSubmitted: (_) => _phoneFocus.requestFocus(),
+                        ),
+                        const SizedBox(height: 22),
+                        _buildField(
+                          label: 'Número de teléfono',
+                          hint: 'Ej. 98765432',
+                          icon: RfIcons.phone,
+                          controller: numberphone,
+                          focusNode: _phoneFocus,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(8),
+                          ],
+                          onSubmitted: (_) => _validarYEnviar(),
+                        ),
+                        const SizedBox(height: 8),
+                        Text('8 dígitos, sin código de país.',
+                            style: _inter(_muted, 11, lineHeight: 16)),
+                        const SizedBox(height: 28),
+                        _buildSubmitButton(),
+                        const SizedBox(height: 28),
+                        Text('Podrás consultar su estado desde Mis referidos.',
+                            style: _inter(_muted, 12, lineHeight: 17)),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -112,47 +161,135 @@ class _ReferirScreenState extends State<ReferirScreen> {
     );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
+  Widget _buildNavBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 20, 4),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Regresar',
+              onPressed: () => Navigator.maybePop(context),
+              icon: ReferidosIcon(RfIcons.arrowLeft, size: 22, color: _text),
+            ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Text('Referir a un amigo',
+                  style: _inter(_text, 17,
+                      weight: FontWeight.w700, lineHeight: 25)),
+            ),
+          ],
+        ),
+      );
+
+  Widget _buildField({
     required String label,
-    required IconData icon,
+    required String hint,
+    required String icon,
+    required TextEditingController controller,
+    required FocusNode focusNode,
     required TextInputType keyboardType,
-    int? maxLength,
+    TextCapitalization textCapitalization = TextCapitalization.none,
+    TextInputAction? textInputAction,
+    List<TextInputFormatter>? inputFormatters,
+    ValueChanged<String>? onSubmitted,
   }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      maxLength: maxLength,
-      style: TextStyle(color: notifire.getdarkscolor),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: notifire.getdarkscolor.withOpacity(0.7)),
-        prefixIcon: Icon(icon, color: notifire.getorangeprimerycolor),
-        filled: true,
-        fillColor: notifire.getbackcolor,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+    final focused = focusNode.hasFocus;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: _inter(_text, 12, weight: FontWeight.w600, lineHeight: 17)),
+        const SizedBox(height: 8),
+        GestureDetector(
+          onTap: focusNode.requestFocus,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: notifire.getbackcolor,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: focused ? _accent : notifire.borderColor,
+                width: focused ? 1.5 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                ReferidosIcon(icon, size: 18, color: _accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    keyboardType: keyboardType,
+                    textCapitalization: textCapitalization,
+                    textInputAction: textInputAction,
+                    inputFormatters: inputFormatters,
+                    onSubmitted: onSubmitted,
+                    cursorColor: _accent,
+                    style: _inter(_text, 13, lineHeight: 19),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      hintText: hint,
+                      hintStyle: _inter(_muted, 13, lineHeight: 19),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 18),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: notifire.getorangeprimerycolor, width: 1.5),
-        ),
-        contentPadding: EdgeInsets.symmetric(vertical: height * 0.02, horizontal: width * 0.04),
-      ),
+      ],
     );
   }
 
+  Widget _buildSubmitButton() => SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: ElevatedButton(
+          onPressed: _enviando ? null : _validarYEnviar,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: notifire.getorangeprimerycolor,
+            disabledBackgroundColor:
+                (notifire.getorangeprimerycolor as Color).withOpacity(0.6),
+            foregroundColor: _onAccent,
+            elevation: 0,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          child: _enviando
+              ? SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.2, color: _onAccent),
+                )
+              : Text('Registrar referido',
+                  style: _inter(_onAccent, 14, weight: FontWeight.w700)),
+        ),
+      );
+
   Future<void> _validarYEnviar() async {
+    if (_enviando) return;
+    FocusScope.of(context).unfocus();
+
     if (name.text.trim().isEmpty || numberphone.text.trim().isEmpty) {
       _showToast('Por favor, llene todos los campos', isError: true);
       return;
     }
 
-    if (numberphone.text.length != 8 || !RegExp(r'^[0-9]{8}$').hasMatch(numberphone.text)) {
-      _showToast('El número debe ser exactamente 8 dígitos numéricos', isError: true);
+    if (numberphone.text.length != 8 ||
+        !RegExp(r'^[0-9]{8}$').hasMatch(numberphone.text)) {
+      _showToast('El número debe ser exactamente 8 dígitos numéricos',
+          isError: true);
       return;
     }
+
+    setState(() => _enviando = true);
 
     final prefs = await SharedPreferences.getInstance();
     var fiIDCliente = prefs.getString("fiIDCliente") ?? '0';
@@ -177,8 +314,9 @@ class _ReferirScreenState extends State<ReferirScreen> {
 
       final decodedJson = jsonDecode(response.body);
       final codeStatus = decodedJson["code"];
-      final messageStatus = decodedJson["message"];
+      final messageStatus = decodedJson["message"].toString();
 
+      if (!mounted) return;
       if (response.statusCode == 200 && codeStatus.toString() == '200') {
         _showToast(messageStatus, isSuccess: true);
         setState(() {
@@ -186,21 +324,28 @@ class _ReferirScreenState extends State<ReferirScreen> {
           numberphone.clear();
         });
       } else {
-        _showToast(messageStatus, isError: codeStatus.toString() != '409', isWarning: codeStatus.toString() == '409');
+        _showToast(messageStatus,
+            isError: codeStatus.toString() != '409',
+            isWarning: codeStatus.toString() == '409');
       }
     } catch (e) {
-      _showToast('Error inesperado al enviar la solicitud', isError: true);
+      if (mounted) {
+        _showToast('Error inesperado al enviar la solicitud', isError: true);
+      }
       debugPrint('Error: $e');
+    } finally {
+      if (mounted) setState(() => _enviando = false);
     }
   }
 
-  void _showToast(String message, {bool isError = false, bool isWarning = false, bool isSuccess = false}) {
+  void _showToast(String message,
+      {bool isError = false, bool isWarning = false, bool isSuccess = false}) {
     CherryToast(
       themeColor: notifire.getbackcolor,
       backgroundColor: notifire.getbackcolor,
       title: Text(
         message,
-        style: TextStyle(color: notifire.getdarkscolor),
+        style: _inter(_text, 13),
         textAlign: TextAlign.start,
       ),
       borderRadius: 8,

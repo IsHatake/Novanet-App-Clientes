@@ -1,18 +1,24 @@
-
 import 'package:cherry_toast/cherry_toast.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:app_cliente_novanet/login/registerdatos.dart';
-import 'package:app_cliente_novanet/toastconfig/toastconfig.dart';
 import 'package:app_cliente_novanet/utils/colornotifire.dart';
-import 'package:app_cliente_novanet/utils/media.dart';
-import 'package:otp_text_field/otp_field.dart';
-import 'package:otp_text_field/otp_field_style.dart';
-import 'package:otp_text_field/style.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
-import '../utils/button.dart';
+import '../utils/color.dart';
+import 'confirmpin_icons.dart';
+
+// Diseño "Novanet · Registro / Confirmar PIN". Todos los colores salen de
+// ColorNotifire para que funcione en modo claro y oscuro. El texto sobre el
+// botón naranja es siempre oscuro (#1C1C1C).
+Color get _onAccent => darkColor;
+
+const int _pinLength = 4;
 
 class ConfirmPin extends StatefulWidget {
+  // backColor y darkColor se mantienen por compatibilidad con register.dart;
+  // la pantalla toma sus colores de ColorNotifire.
   final Color backColor;
   final Color darkColor;
   final int fiIDEquifax;
@@ -33,25 +39,55 @@ class ConfirmPin extends StatefulWidget {
 class _ConfirmPinState extends State<ConfirmPin> {
   late ColorNotifire notifire;
 
-  String tokenApp = '';
+  final TextEditingController _pinController = TextEditingController();
+  final FocusNode _pinFocus = FocusNode();
+
+  String get tokenApp => _pinController.text;
+
+  @override
+  void initState() {
+    super.initState();
+    _pinController.addListener(_onPinChanged);
+    _pinFocus.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _pinController.removeListener(_onPinChanged);
+    _pinController.dispose();
+    _pinFocus.dispose();
+    super.dispose();
+  }
+
+  void _onPinChanged() {
+    setState(() {});
+    if (_pinController.text.length == _pinLength) {
+      _pinFocus.unfocus();
+    }
+  }
+
+  void _toastWarning(String mensaje) {
+    CherryToast.warning(
+      backgroundColor: notifire.getbackcolor,
+      title: Text(
+        mensaje,
+        style: TextStyle(color: notifire.getdarkscolor),
+        textAlign: TextAlign.start,
+      ),
+      borderRadius: 5,
+    ).show(context);
+  }
 
   void compareTokens() {
-    String tokendeApi = widget.tokenAPI;
+    final pin = tokenApp.trim();
 
-    if (tokenApp.isEmpty) {
-      CherryToast.warning(
-        backgroundColor: widget.backColor,
-        title: Text(
-          'Llene el Campo Requerido',
-          style: TextStyle(color: widget.darkColor),
-          textAlign: TextAlign.start,
-        ),
-        borderRadius: 5,
-      ).show(context);
+    if (pin.length < _pinLength) {
+      _toastWarning('Llene el Campo Requerido');
+      _pinFocus.requestFocus();
       return;
     }
 
-    if (tokendeApi == tokenApp) {
+    if (widget.tokenAPI.trim() == pin) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -61,138 +97,246 @@ class _ConfirmPinState extends State<ConfirmPin> {
         ),
       );
     } else {
-      CherryToast.warning(
-        backgroundColor: widget.backColor,
-        title: Text(
-          'Token no válido',
-          style: TextStyle(color: widget.darkColor),
-          textAlign: TextAlign.start,
-        ),
-        borderRadius: 5,
-      ).show(context);
+      _toastWarning('Token no válido');
+      _pinController.clear();
+      _pinFocus.requestFocus();
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-  }
+  TextStyle _inter(Color color, double size,
+          {FontWeight weight = FontWeight.w400, double? lineHeight}) =>
+      GoogleFonts.inter(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: lineHeight == null ? null : lineHeight / size,
+      );
+
+  Color get _text => notifire.getdarkscolor;
+  Color get _muted => notifire.getdarkgreycolor;
 
   @override
   Widget build(BuildContext context) {
     notifire = Provider.of<ColorNotifire>(context, listen: true);
-    return Scaffold(
-      appBar: AppBar(
-        iconTheme: IconThemeData(color: notifire.getdarkscolor),
-        elevation: 0,
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: notifire.isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
         backgroundColor: notifire.getprimerycolor,
-      ),
-      backgroundColor: widget.backColor,
-      body: SingleChildScrollView(
-        child: Stack(
-          children: [
-            Container(
-              height: height * 0.89,
-              width: width,
-              color: widget.backColor,
-              child: Image.asset(
-                "images/background.png",
-                fit: BoxFit.cover,
-              ),
-            ),
-            Column(
-              children: [
-                SizedBox(height: height / 20),
-                Row(
-                  children: [
-                    SizedBox(width: width / 20),
-                    Text(
-                      'Confirma tu PIN',
-                      style: TextStyle(
-                        fontFamily: 'Gilroy Bold',
-                        color: widget.darkColor,
-                        fontSize: height / 30,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildNavBar(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildIconoCorreo(),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Revisa tu correo.\nConfirma tu PIN.',
+                        style: GoogleFonts.manrope(
+                          fontWeight: FontWeight.w800,
+                          color: _text,
+                          fontSize: 28,
+                          letterSpacing: -0.8,
+                          height: 34 / 28,
+                        ),
                       ),
-                    ),
-                    SizedBox(width: width / 80),
-                  ],
-                ),
-                SizedBox(height: height / 80),
-                Row(
-                  children: [
-                    SizedBox(width: width / 20),
-                    Text(
-                      'Revisa tu correo y confirma el PIN',
-                      style: TextStyle(
-                        color: widget.darkColor.withOpacity(0.7),
-                        fontFamily: 'Gilroy Medium',
-                        fontSize: height / 60,
+                      const SizedBox(height: 10),
+                      Text(
+                        'Ingresa el código de 4 dígitos que recibiste por correo para continuar con tu registro.',
+                        style: _inter(_muted, 13, lineHeight: 19),
                       ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: height / 30),
-                animatedBorders(),
-                SizedBox(height: height / 1.8),
-                GestureDetector(
-                  onTap: () {
-                    compareTokens();
-                  },
-                  child: Custombutton.button(
-                    notifire.getorangeprimerycolor,
-                    'Confirmar',
-                    width / 1.1,
+                      const SizedBox(height: 28),
+                      Text('PIN de 4 dígitos',
+                          style: _inter(_text, 12,
+                              weight: FontWeight.w600, lineHeight: 17)),
+                      const SizedBox(height: 10),
+                      _buildCampoPin(),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Puedes escribir o pegar el código completo.',
+                        style: _inter(_muted, 11, lineHeight: 16),
+                      ),
+                      const SizedBox(height: 28),
+                      _buildBotonConfirmar(),
+                      const SizedBox(height: 28),
+                      _buildAyudaCorreo(),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Después de confirmar, completarás tus datos de registro.',
+                        style: _inter(_muted, 12, lineHeight: 17),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget animatedBorders() {
-    return Container(
-      color: Colors.transparent,
-      height: height / 14,
-      width: width / 1.2,
-      child: OTPTextField(
-        // controller: otpController,
-        length: 4,
-        width: MediaQuery.of(context).size.width,
-        textFieldAlignment: MainAxisAlignment.spaceAround,
-        otpFieldStyle: OtpFieldStyle(
-          enabledBorderColor: Colors.grey.withOpacity(0.4),
-          borderColor: Colors.grey.withOpacity(0.4),
+  Widget _buildNavBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 20, 4),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Regresar',
+              onPressed: () => Navigator.maybePop(context),
+              icon: ConfirmPinIcon(CpIcons.arrowLeft, size: 22, color: _text),
+            ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Text('Confirmar PIN',
+                  style: _inter(_text, 17,
+                      weight: FontWeight.w700, lineHeight: 25)),
+            ),
+          ],
         ),
-        fieldWidth: 50,
-        fieldStyle: FieldStyle.box,
-        outlineBorderRadius: 15,
-        style: TextStyle(fontSize: 17, color: widget.darkColor),
-        onChanged: (pin) {
-          if (pin.length == 4) {
-            setState(() {
-              tokenApp = pin.toString();
-            });
-          } else {
-            setState(() {
-              tokenApp = '';
-            });
-          }
-        },
-        onCompleted: (pin) {
-          if (pin.length == 4) {
-            setState(() {
-              tokenApp = pin.toString();
-            });
-          } else {
-            setState(() {
-              tokenApp = '';
-            });
-          }
-        },
+      );
+
+  Widget _buildIconoCorreo() => Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: notifire.getpurplcolor,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        alignment: Alignment.center,
+        child: ConfirmPinIcon(CpIcons.mailCheck,
+            size: 30, color: notifire.getbluecolor),
+      );
+
+  // Cuatro casillas visibles sobre un único TextField invisible: así se puede
+  // escribir dígito a dígito o pegar el código completo de una vez.
+  Widget _buildCampoPin() {
+    final pin = tokenApp;
+    final activo = pin.length >= _pinLength ? _pinLength - 1 : pin.length;
+    final mostrarFoco = _pinFocus.hasFocus || pin.isEmpty;
+
+    final casillas = Row(
+      children: [
+        for (var i = 0; i < _pinLength; i++) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(
+            child: _buildCasilla(
+              digito: i < pin.length ? pin[i] : null,
+              resaltada: mostrarFoco && i == activo,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    return SizedBox(
+      height: 64,
+      child: Stack(
+        children: [
+          Positioned.fill(child: IgnorePointer(child: casillas)),
+          Positioned.fill(
+            child: Opacity(
+              opacity: 0,
+              child: TextField(
+                controller: _pinController,
+                focusNode: _pinFocus,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(_pinLength),
+                ],
+                onSubmitted: (_) => compareTokens(),
+                showCursor: false,
+                enableInteractiveSelection: true,
+                style: const TextStyle(color: Colors.transparent, height: 3),
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  counterText: '',
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _buildCasilla({String? digito, required bool resaltada}) => Container(
+        height: 64,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: notifire.getbackcolor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: resaltada
+                ? notifire.getorangeprimerycolor
+                : notifire.borderColor,
+            width: 1,
+          ),
+        ),
+        child: digito == null
+            ? Text('—', style: _inter(_muted, 22))
+            : Text(digito,
+                style: GoogleFonts.manrope(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: _text,
+                )),
+      );
+
+  Widget _buildBotonConfirmar() => SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: Material(
+          color: notifire.getorangeprimerycolor,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              compareTokens();
+            },
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Confirmar PIN',
+                    style: _inter(_onAccent, 14, weight: FontWeight.w700)),
+                const SizedBox(width: 12),
+                ConfirmPinIcon(CpIcons.arrowRight, size: 18, color: _onAccent),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _buildAyudaCorreo() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: notifire.getbackcolor,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('¿No encuentras el código?',
+                style: _inter(_text, 13,
+                    weight: FontWeight.w600, lineHeight: 19)),
+            const SizedBox(height: 8),
+            Text(
+              'Revisa la carpeta de spam o correo no deseado.',
+              style: _inter(_muted, 12, lineHeight: 17),
+            ),
+          ],
+        ),
+      );
 }

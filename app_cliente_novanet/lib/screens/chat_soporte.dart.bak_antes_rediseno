@@ -1,0 +1,193 @@
+import 'package:app_cliente_novanet/api.dart';
+import 'package:flutter/material.dart';
+import 'package:signalr_netcore/signalr_client.dart';
+
+class ChatSoporte extends StatefulWidget {
+  final String? ticket;
+  const ChatSoporte({Key? key, required this.ticket}) : super(key: key);
+
+  @override
+  State<ChatSoporte> createState() => _ChatSoporteState();
+}
+
+class _ChatSoporteState extends State<ChatSoporte> {
+  final _input = TextEditingController();
+  final _messages = <Map<String, dynamic>>[];
+  late final HubConnection _hub;
+  bool _ready = false, _retry = false, _sending = false, _more = false;
+  String _status = 'Conectando…';
+  int _version = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _hub = HubConnectionBuilder()
+        .withUrl(Uri.parse(apiUrl).resolve('/chat-soporte').toString())
+        .withAutomaticReconnect()
+        .build();
+    _hub.on('Cambio', (_) => _load());
+    _hub.onreconnecting(({error}) => _state('Reconectando…'));
+    _hub.onreconnected(({connectionId}) => _enter());
+    _hub.onclose(({error}) => _state('Sin conexión', retry: true));
+    _connect();
+  }
+
+  void _state(String text, {bool ready = false, bool retry = false}) {
+    if (!mounted) return;
+    setState(() {
+      _ready = ready;
+      _retry = retry;
+      _status = text;
+    });
+  }
+
+  Future<void> _connect() async {
+    if (widget.ticket == null || widget.ticket!.isEmpty) {
+      _state('Chat no disponible. Vuelve a iniciar sesión.');
+      return;
+    }
+    try {
+      await _hub.stop();
+      if (!mounted) return;
+      _state('Conectando…');
+      await _hub.start();
+      await _enter();
+    } catch (_) {
+      _state('Sin conexión', retry: true);
+    }
+  }
+
+  Future<void> _enter() async {
+    if (!mounted) return;
+    try {
+      await _hub.invoke('Entrar', args: [widget.ticket!]);
+      await _load();
+    } catch (_) {
+      _state('Vuelve a iniciar sesión para continuar.', retry: true);
+    }
+  }
+
+  Future<void> _load({int before = 0}) async {
+    if (!mounted) return;
+    final version = ++_version;
+    try {
+      final result = await _hub.invoke('Historial', args: [0, before]) as List;
+      if (!mounted || version != _version) return;
+      if (before == 0) _messages.clear();
+      _messages.addAll(result.cast<Map<String, dynamic>>());
+      _more = result.length == 50;
+      _state('En línea', ready: true);
+    } catch (_) {
+      if (version == _version) _state('No se pudo cargar el chat', retry: true);
+    }
+  }
+
+  Future<void> _send() async {
+    final text = _input.text.trim();
+    if (!_ready || _sending || text.isEmpty) return;
+    if (text.length > 2000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Máximo 2000 caracteres.')));
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await _hub.invoke('Enviar', args: [0, text]);
+      if (mounted) _input.clear();
+    } catch (_) {
+      _state('No se confirmó el envío', retry: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _hub.stop();
+    _input.dispose();
+    super.dispose();
+  }
+
+  Widget _bubble(Map<String, dynamic> message) {
+    final agent = message['soporte'] == true;
+    final date = DateTime.parse(message['fecha']).toLocal();
+    final local = MaterialLocalizations.of(context);
+    return Align(
+      alignment: agent ? Alignment.centerLeft : Alignment.centerRight,
+      child: Container(
+        constraints:
+            BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .78),
+        margin: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+            color: agent ? const Color(0xffe8eff7) : const Color(0xff145798),
+            borderRadius: BorderRadius.circular(16)),
+        child: DefaultTextStyle(
+          style: TextStyle(
+              fontSize: 16,
+              color: agent ? const Color(0xff153754) : Colors.white),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (agent)
+              const Text('Soporte Novanet',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+            Text(message['texto']),
+            const SizedBox(height: 5),
+            Text(
+                '${local.formatShortDate(date)} · ${TimeOfDay.fromDateTime(date).format(context)}',
+                style: const TextStyle(fontSize: 11)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Soporte Novanet')),
+        body: SafeArea(
+            child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(
+                child: Padding(
+                    padding: const EdgeInsets.all(10), child: Text(_status))),
+            if (_retry)
+              TextButton(onPressed: _connect, child: const Text('Reconectar')),
+          ]),
+          Expanded(
+              child: _messages.isEmpty
+                  ? Center(
+                      child: Text(_ready ? '¿En qué podemos ayudarte?' : ''))
+                  : ListView.builder(
+                      reverse: true,
+                      padding: const EdgeInsets.all(14),
+                      itemCount: _messages.length + (_more ? 1 : 0),
+                      itemBuilder: (_, index) => index == _messages.length
+                          ? TextButton(
+                              onPressed: () =>
+                                  _load(before: _messages.last['id']),
+                              child: const Text('Ver anteriores'))
+                          : _bubble(_messages[index]),
+                    )),
+          Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                Expanded(
+                    child: TextField(
+                        controller: _input,
+                        readOnly: _sending,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 2000,
+                        decoration: const InputDecoration(
+                            hintText: 'Escribe un mensaje',
+                            border: OutlineInputBorder(),
+                            counterText: ''))),
+                IconButton(
+                    onPressed: _ready && !_sending ? _send : null,
+                    tooltip: 'Enviar',
+                    icon: const Icon(Icons.send_rounded)),
+              ])),
+        ])),
+      );
+}
