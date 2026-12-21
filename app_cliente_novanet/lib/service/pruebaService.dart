@@ -30,6 +30,7 @@ Future<bool> fetchLogin(
 
     // Guardar usuario y contraseña en caché
     prefs.setString("UsuarioCache", fcUsuarioAcceso);
+    prefs.setBool("novanetPrimaryLogin", fbprincipal);
     prefs.setString("ContraseniaCache", fcPassword);
 
     final response = chatLocal
@@ -86,20 +87,16 @@ Future<bool> fetchLogin(
             }
           }
 
-<<<<<<< Updated upstream
-          // Navegar al Home
-          Navigator.pushReplacement(
-=======
           // La sesión autenticada comienza con el Home como raíz, con una
           // transición animada (círculo naranja, saludo y entrada del Home).
           Navigator.pushAndRemoveUntil(
->>>>>>> Stashed changes
             context,
             rutaEntradaHome(
               Home(fbprincipal: fbprincipal, chatTicket: response.headers['x-chat-ticket']),
               origen: origenTransicion,
               nombre: loginData["fcNombreUsuario"]?.toString() ?? '',
             ),
+            (route) => false,
           );
           return true;
         } else {

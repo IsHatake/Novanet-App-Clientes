@@ -1,11 +1,6 @@
-<<<<<<< Updated upstream
-import 'package:app_cliente_novanet/service/background_signalr_service.dart';
-=======
 import 'service/chat_local.dart';
 import 'service/tuya_navigation.dart';
->>>>>>> Stashed changes
 import 'package:app_cliente_novanet/service/notificaciones_Service.dart';
-import 'package:app_cliente_novanet/service/signalRChat_Service.dart';
 import 'package:app_cliente_novanet/service/signalR_Service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +8,7 @@ import 'package:app_cliente_novanet/splashscreen.dart';
 import 'package:app_cliente_novanet/utils/colornotifire.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:app_cliente_novanet/screens/tuya_auth_screen.dart';
 
 final signalR = SignalRService("https://api.novanetgroup.com/notificaciones");
 
@@ -23,13 +19,13 @@ void main() async {
     DeviceOrientation.portraitUp,
   ]);
 
-  final PermissionStatus notificationPermissionStatus = await Permission.notification.status;
+  final PermissionStatus notificationPermissionStatus =
+      await Permission.notification.status;
 
   if (notificationPermissionStatus != PermissionStatus.granted) {
     final PermissionStatus result = await Permission.notification.request();
 
-    if (result != PermissionStatus.granted) {
-    }
+    if (result != PermissionStatus.granted) {}
   }
 
   final notificationService = NotificationService();
@@ -38,8 +34,7 @@ void main() async {
   // final signalRService = SignalRService("https://api.novanetgroup.com/notificaciones");
   // await signalRService.init();
 
-
-  await signalR.initialize(); 
+  await signalR.initialize();
 
   runApp(
     MultiProvider(
@@ -48,10 +43,29 @@ void main() async {
           create: (_) => ColorNotifire(),
         ),
       ],
-      child:  const MaterialApp(
-        home: Splashscreen(),
-        debugShowCheckedModeBanner: false,
-      ),
+      child: const NovanetApp(),
     ),
   );
+}
+
+class NovanetApp extends StatelessWidget {
+  const NovanetApp({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        navigatorObservers: [tuyaRouteObserver],
+        initialRoute: '/',
+        // Android can retain an earlier debug launch route. Always begin at
+        // Novanet's welcome flow; the Tuya route is for internal navigation.
+        onGenerateInitialRoutes: (_) => [
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/'),
+            builder: (_) => const Splashscreen(),
+          ),
+        ],
+        routes: {
+          TuyaAuthScreen.routeName: (_) => const TuyaAuthScreen(),
+        },
+        debugShowCheckedModeBanner: false,
+      );
 }

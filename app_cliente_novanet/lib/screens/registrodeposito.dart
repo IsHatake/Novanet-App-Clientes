@@ -1,16 +1,20 @@
+import 'dart:async';
 import 'dart:convert';
-
-import 'package:app_cliente_novanet/utils/button.dart';
+import 'dart:io';
 import 'package:cherry_toast/cherry_toast.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:io';
 import 'package:google_ml_kit/google_ml_kit.dart';
 import 'package:http/http.dart' as http;
-import 'package:app_cliente_novanet/api.dart';
+import '../api.dart';
+import '../utils/colornotifire.dart';
+import 'deposito_components.dart';
+import 'deposito_icons.dart';
+import 'deposito_ocr.dart';
 
 class DepositoModel {
   String pcIdentidad;
@@ -48,404 +52,235 @@ class DepositoModel {
 }
 
 class RegistroDepositoScreen extends StatefulWidget {
-  final dynamic notifire;
-
-  const RegistroDepositoScreen({Key? key, required this.notifire})
+  final ColorNotifire notifire;
+  final http.Client? client;
+  final Future<File?> Function()? pickImage;
+  final Future<RecognizedText> Function(File)? readText;
+  const RegistroDepositoScreen(
+      {Key? key,
+      required this.notifire,
+      this.client,
+      this.pickImage,
+      this.readText})
       : super(key: key);
-
   @override
-  _RegistroDepositoScreenState createState() => _RegistroDepositoScreenState();
+  State<RegistroDepositoScreen> createState() => _RegistroDepositoScreenState();
 }
 
 class _RegistroDepositoScreenState extends State<RegistroDepositoScreen> {
   File? _image;
-  final picker = ImagePicker();
+  late final http.Client _client;
   final _formKey = GlobalKey<FormState>();
   final _montoController = TextEditingController();
   final _identidadController = TextEditingController();
   final _nombreClienteController = TextEditingController();
   final _telefonoController = TextEditingController();
   final _comentarioController = TextEditingController();
+  // Masked copy of the identity shown while it is locked (0801 •••• •••••).
+  final _identidadVista = TextEditingController();
+  final _amountFocus = FocusNode();
+  final _amountKey = GlobalKey();
   bool identidad = true;
+  bool _nameLocked = false;
+  bool _reading = false, _sending = false, _sent = false;
   String pcIP = '';
   String? pcNombreArchivo;
-
-  // Variables para selección manual
-  List<TextLine> _detectedTextLines = [];
+  String? _error;
+  String? _imageError;
+  final List<String> _detectedTextLines = [];
   bool _showManualSelection = false;
   String? _selectedMontoText;
+  ColorNotifire get _colors => widget.notifire;
 
   @override
   void initState() {
     super.initState();
+    _client = widget.client ?? http.Client();
     setDatos();
     _getIPAddress().then((ip) {
-      setState(() {
-        pcIP = ip;
-      });
+      if (mounted) pcIP = ip;
     });
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _montoController,
+      _identidadController,
+      _nombreClienteController,
+      _telefonoController,
+      _comentarioController,
+      _identidadVista
+    ]) {
+      controller.dispose();
+    }
+    _amountFocus.dispose();
+    if (widget.client == null) _client.close();
+    super.dispose();
   }
 
   Future<String> _getIPAddress() async {
     try {
-      final response =
-          await http.get(Uri.parse('https://api.ipify.org?format=json'));
+      final response = await _client
+          .get(Uri.parse('https://api.ipify.org?format=json'))
+          .timeout(const Duration(seconds: 8));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['ip'];
-      } else {
-        throw Exception('Failed to get IP address');
+        return (jsonDecode(response.body) as Map)['ip']?.toString() ?? '';
       }
-    } catch (e) {
-      throw Exception('Failed to get IP address: $e');
-    }
-  }
-
-  Future<void> sendDatos() async {
-    try {
-      final Uri url = Uri.parse('${apiUrl}Servicio/SubirComprobanteDeposito');
-      String diaHora = '${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}';
-      String hora = '${DateTime.now().hour}-${DateTime.now().minute}';
-
-      DepositoModel model = DepositoModel(
-        pcIdentidad: _identidadController.text,
-        pcNombreCliente: _nombreClienteController.text,
-        pcTelefonoCliente: _telefonoController.text,
-        pnValordelDeposito: double.parse(_montoController.text.replaceAll(r',', '')),
-        pcArchivo: _image,
-        pcComentarioCliente: _comentarioController.text,
-        pcIP: pcIP,
-        pcNombreArchivo: '${diaHora}_${hora}_${_nombreClienteController.text}.${_image!.path.split('.').last}',
-      );
-
-      var modelJson = jsonEncode({
-        ...model.toJson(),
-        'pcArchivo': _image != null ? base64Encode(_image!.readAsBytesSync()) : null,
-      });
-
-      final response = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json; charset=UTF-8',
-          'Accept': 'application/json',
-        },
-        body: modelJson,
-      );
-
-      if (response.statusCode == 200) {
-        Navigator.pop(context);
-
-        CherryToast.success(
-          backgroundColor: widget.notifire.getbackcolor,
-          title: Text('Deposito subido correctamente',
-              style: TextStyle(color: widget.notifire.getdarkscolor),
-              textAlign: TextAlign.start),
-          borderRadius: 5,
-        ).show(context);
-      } else {
-        CherryToast.error(
-          backgroundColor: widget.notifire.getbackcolor,
-          title: Text('Ha ocurrido un error Inesperado',
-              style: TextStyle(color: widget.notifire.getdarkscolor),
-              textAlign: TextAlign.start),
-          borderRadius: 5,
-        ).show(context);
-      }
-    } catch (e) {
-      CherryToast.error(
-        backgroundColor: widget.notifire.getbackcolor,
-        title: Text('Contactenos para mas Información',
-            style: TextStyle(color: widget.notifire.getdarkscolor),
-            textAlign: TextAlign.start),
-        borderRadius: 5,
-      ).show(context);
-    }
+    } catch (_) {/* An IP lookup failure must not block the form. */}
+    return '';
   }
 
   Future<void> setDatos() async {
     final prefs = await SharedPreferences.getInstance();
-    String? fcIdentidad = prefs.getString("fcIdentidad");
-    String? fcNombreUsuario = prefs.getString("fcNombreUsuario");
-    String? fcNumeroTelefono = prefs.getString("fcTelefono");
+    if (!mounted) return;
+    setState(() {
+      _identidadController.text = prefs.getString('fcIdentidad') ?? '';
+      _nombreClienteController.text = prefs.getString('fcNombreUsuario') ?? '';
+      _telefonoController.text = prefs.getString('fcTelefono') ?? '';
+      identidad = _identidadController.text.isEmpty;
+      _identidadVista.text = _maskIdentity(_identidadController.text);
+      _nameLocked = _nombreClienteController.text.isNotEmpty;
+    });
+  }
 
-    _identidadController.text = fcIdentidad ?? '';
-    _nombreClienteController.text = fcNombreUsuario ?? '';
-    _telefonoController.text = fcNumeroTelefono ?? '';
-    if (_identidadController.text.isNotEmpty) {
-      setState(() {
-        identidad = false;
-      });
+  String _maskIdentity(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 8) return value;
+    return '${digits.substring(0, 4)} •••• •••••';
+  }
+
+  double? _amount(String text) =>
+      double.tryParse(text.replaceAll(',', '').trim());
+  Future<void> sendDatos() async {
+    if (_sending || _reading) return;
+    FocusScope.of(context).unfocus();
+    final valid = _formKey.currentState!.validate();
+    setState(() {
+      _imageError =
+          _image == null ? 'Agrega el comprobante de tu depósito.' : null;
+      _error = null;
+    });
+    if (!valid || _image == null) return;
+    setState(() => _sending = true);
+    try {
+      final date = DateTime.now();
+      final extension = _image!.path.split('.').last;
+      final filename =
+          '${date.year}-${date.month}-${date.day}_${date.hour}-${date.minute}_${_nombreClienteController.text}.$extension';
+      final model = DepositoModel(
+          pcIdentidad: _identidadController.text.trim(),
+          pcNombreCliente: _nombreClienteController.text.trim(),
+          pcTelefonoCliente: _telefonoController.text.trim(),
+          pnValordelDeposito: _amount(_montoController.text)!,
+          pcArchivo: _image,
+          pcComentarioCliente: _comentarioController.text.trim(),
+          pcIP: pcIP,
+          pcNombreArchivo: filename);
+      final bytes = await _image!.readAsBytes();
+      final response = await _client
+          .post(Uri.parse('${apiUrl}Servicio/SubirComprobanteDeposito'),
+              headers: {
+                'Content-Type': 'application/json; charset=UTF-8',
+                'Accept': 'application/json'
+              },
+              body: jsonEncode(
+                  {...model.toJson(), 'pcArchivo': base64Encode(bytes)}))
+          .timeout(const Duration(seconds: 30));
+      if (!mounted) return;
+      if (response.statusCode == 200) {
+        setState(() {
+          _sent = true;
+          pcNombreArchivo = _image!.path.split(RegExp(r'[/\\]')).last;
+        });
+      } else {
+        setState(() => _error =
+            'No se pudo registrar el comprobante. Vuelve a intentarlo.');
+      }
+    } on TimeoutException {
+      if (mounted) {
+        setState(() => _error =
+            'No pudimos confirmar el envío. Revisa tus pagos antes de reintentar.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            'No se pudo enviar el comprobante. Revisa tu conexión e inténtalo de nuevo.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
   Future<void> _pickImage() async {
-    final pickedFile = await picker.pickImage(source: ImageSource.gallery);
-    if (pickedFile != null) {
+    if (_reading || _sending) return;
+    try {
+      final file = widget.pickImage != null
+          ? await widget.pickImage!()
+          : await ImagePicker()
+              .pickImage(source: ImageSource.gallery)
+              .then((image) => image == null ? null : File(image.path));
+      if (file == null || !mounted) return;
       setState(() {
-        _image = File(pickedFile.path);
+        _image = file;
+        _montoController.clear();
+        _reading = true;
+        _imageError = null;
         _showManualSelection = false;
         _selectedMontoText = null;
+        _detectedTextLines.clear();
       });
       await _extractTextFromImage();
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _imageError = 'No se pudo abrir la imagen. Inténtalo de nuevo.');
+      }
+    } finally {
+      if (mounted) setState(() => _reading = false);
     }
   }
 
   Future<void> _extractTextFromImage() async {
-  if (_image == null) return;
+    if (_image == null) return;
 
-  final inputImage = InputImage.fromFile(_image!);
-  final textRecognizer = GoogleMlKit.vision.textRecognizer();
+    final inputImage = InputImage.fromFile(_image!);
+    final textRecognizer =
+        widget.readText == null ? GoogleMlKit.vision.textRecognizer() : null;
 
-  try {
-    final recognizedText = await textRecognizer.processImage(inputImage);
+    try {
+      final recognizedText = widget.readText != null
+          ? await widget.readText!(_image!)
+          : await textRecognizer!.processImage(inputImage);
+      if (!mounted) return;
 
-    // Guardar todas las líneas detectadas para selección manual
-    _detectedTextLines.clear();
-    for (TextBlock block in recognizedText.blocks) {
-      _detectedTextLines.addAll(block.lines);
-    }
-
-    // Lista de candidatos a monto
-    List<MontoCandidate> montoCandidates = [];
-
-    // Palabras clave específicas para Lempiras
-    final montoKeywords = [
-      'monto', 'deposito', 'depositado', 'total', 'importe', 'valor',
-      'cantidad', 'pago', 'transferencia', 'abono', 'depósito', 'lps',
-      'hnl', 'lempiras', 'l.', 'monto total', 'total a pagar', 'valor del depósito'
-    ];
-
-    // SOLO patrones para Lempiras
-    final lempiraPatterns = [
-      // Formato Honduras: LPS 1,000.00 o L. 1,000.00
-      RegExp(r'(?:LPS?|L\.?)\s*[\d,]+\.?\d{0,2}', caseSensitive: false),
-      // Números con comas y puntos (asumimos que son Lempiras)
-      RegExp(r'\b\d{1,3}(?:,\d{3})*(?:\.\d{2})?\b'),
-      // Números grandes sin formato
-      RegExp(r'\b\d{4,}\b'),
-    ];
-
-    String fullText = '';
-
-    // Procesar todo el texto
-    for (TextBlock block in recognizedText.blocks) {
-      for (TextLine line in block.lines) {
-        fullText += '${line.text}\n';
-
-        final text = line.text.toLowerCase().trim();
-
-        // 1. Buscar con patrones de Lempiras
-        for (var pattern in lempiraPatterns) {
-          final matches = pattern.allMatches(line.text);
-          for (var match in matches) {
-            final rawNumber = match.group(0)!;
-            final cleanNumber = _cleanMonetaryString(rawNumber);
-            if (cleanNumber.isNotEmpty) {
-              final value = double.tryParse(cleanNumber.replaceAll(',', ''));
-              if (value != null && value > 0 && value <= 50000) {
-                // Calcular confianza
-                double confidence = 0.8;
-                if (pattern == lempiraPatterns[0]) {
-                  confidence = 0.95; // Alto para formatos con LPS/L.
-                }
-
-                montoCandidates.add(MontoCandidate(
-                  value: value,
-                  rawText: rawNumber,
-                  confidence: confidence,
-                  reason: 'formato_lempiras',
-                  line: line,
-                ));
-              }
-            }
-          }
-        }
-
-        // 2. Buscar líneas con palabras clave
-        for (String keyword in montoKeywords) {
-          if (text.contains(keyword)) {
-            // Buscar números en la misma línea
-            _findNumbersInLine(line.text, montoCandidates, keyword, line);
-          }
-        }
+      _detectedTextLines
+        ..clear()
+        ..addAll(receiptRows(recognizedText));
+      final amounts = depositAmounts(_detectedTextLines);
+      if (amounts.isEmpty) {
+        _showManualMontoSelection();
+      } else if (amounts.length > 1) {
+        _showMultipleOptionsSelection(amounts);
+      } else {
+        setState(() {
+          _montoController.text = _formatMonetaryOutput(amounts.keys.single);
+          _selectedMontoText = amounts.values.single;
+          _showManualSelection = false;
+        });
       }
-    }
-
-    // 3. Buscar patrones contextuales específicos
-    final contextualPatterns = [
-      RegExp(r'(?:total|monto|importe)[:\s]+(?:LPS?|L\.?)?\s*([\d,]+\.?\d{0,2})', caseSensitive: false),
-    ];
-
-    for (var pattern in contextualPatterns) {
-      final matches = pattern.allMatches(fullText);
-      for (var match in matches) {
-        if (match.groupCount >= 1) {
-          final numberStr = match.group(1)!;
-          final cleanNumber = _cleanMonetaryString(numberStr);
-          final value = double.tryParse(cleanNumber.replaceAll(',', ''));
-
-          if (value != null && value > 0) {
-            montoCandidates.add(MontoCandidate(
-              value: value,
-              rawText: numberStr,
-              confidence: 0.9,
-              reason: 'patron_contextual',
-              line: recognizedText.blocks.first.lines.first,
-            ));
-          }
-        }
+    } catch (e) {
+      if (!mounted) return;
+      if (kDebugMode) {
+        print("Error OCR: $e");
       }
+      CherryToast.error(
+        title: const Text('Error al procesar imagen'),
+        backgroundColor: widget.notifire.getbackcolor,
+      ).show(context);
+    } finally {
+      await textRecognizer?.close();
     }
-
-    // 4. Filtrar y ordenar candidatos
-    if (montoCandidates.isEmpty) {
-      _showManualMontoSelection();
-      return;
-    }
-
-    // Eliminar duplicados
-    montoCandidates = _removeDuplicateCandidates(montoCandidates);
-
-    // Ordenar por confianza
-    montoCandidates.sort((a, b) {
-      int confidenceCompare = b.confidence.compareTo(a.confidence);
-      if (confidenceCompare != 0) return confidenceCompare;
-      return _calculateRealismScore(b.value).compareTo(_calculateRealismScore(a.value));
-    });
-
-    // Filtrar candidatos válidos
-    final validCandidates = montoCandidates
-        .where((c) => c.value <= 50000 && c.value >= 1)
-        .toList();
-
-    if (validCandidates.isEmpty) {
-      _showManualMontoSelection();
-      return;
-    }
-
-    // Mostrar selección si hay ambigüedad
-    final highConfidenceCandidates = validCandidates.where((c) => c.confidence >= 0.8).toList();
-    final hasAmbiguity = highConfidenceCandidates.length > 1 || validCandidates.length > 2;
-
-    if (hasAmbiguity) {
-      _showMultipleOptionsSelection(validCandidates);
-      return;
-    }
-
-    // Usar el mejor candidato
-    final bestCandidate = validCandidates.first;
-    if (validCandidates.length > 1) {
-      final secondCandidate = validCandidates[1];
-      final confidenceGap = bestCandidate.confidence - secondCandidate.confidence;
-      if (confidenceGap < 0.2) {
-        _showMultipleOptionsSelection(validCandidates);
-        return;
-      }
-    }
-
-    // Caso ideal: un solo candidato claro
-    final montoTexto = _formatMonetaryOutput(bestCandidate.value);
-    setState(() {
-      _montoController.text = montoTexto;
-      _showManualSelection = false;
-    });
-
-    _showExtractionFeedback(bestCandidate, montoCandidates.length);
-
-  } catch (e) {
-    if (kDebugMode) {
-      print("Error OCR: $e");
-    }
-    CherryToast.error(
-      title: const Text('Error al procesar imagen'),
-      backgroundColor: widget.notifire.getbackcolor,
-    ).show(context);
-  } finally {
-    await textRecognizer.close();
-  }
-}
-
-  // Función para buscar números en la misma línea
-  void _findNumbersInLine(String lineText, List<MontoCandidate> candidates, String keyword, TextLine line) {
-  // Buscar solo números puros o con formato Lempira
-  final numberPatterns = [
-    RegExp(r'(?:LPS?|L\.?)\s*[\d,]+\.?\d{0,2}', caseSensitive: false),
-    RegExp(r'[\d,]+\.?\d{0,2}'),
-  ];
-
-  for (var pattern in numberPatterns) {
-    final matches = pattern.allMatches(lineText);
-    for (var match in matches) {
-      final numStr = match.group(0)!;
-      final cleanNum = _cleanMonetaryString(numStr);
-      final numValue = double.tryParse(cleanNum.replaceAll(',', ''));
-
-      if (numValue != null && numValue > 0) {
-        // Calcular distancia al keyword
-        final textLower = lineText.toLowerCase();
-        final keywordIndex = textLower.indexOf(keyword);
-        final numberIndex = textLower.indexOf(numStr);
-        final distance = (keywordIndex - numberIndex).abs();
-
-        double confidence = 0.7 / (1 + distance / 20);
-        if (distance < 10) confidence = 0.85;
-
-        // Aumentar confianza si es formato Lempira
-        if (pattern == numberPatterns[0]) {
-          confidence = 0.9;
-        }
-
-        candidates.add(MontoCandidate(
-          value: numValue,
-          rawText: numStr,
-          confidence: confidence,
-          reason: 'keyword_cercana: $keyword',
-          line: line,
-        ));
-      }
-    }
-  }
-}
-  // Eliminar candidatos duplicados (valores muy cercanos)
-  List<MontoCandidate> _removeDuplicateCandidates(List<MontoCandidate> candidates) {
-    List<MontoCandidate> uniqueCandidates = [];
-
-    for (var candidate in candidates) {
-      bool isDuplicate = uniqueCandidates.any((existing) =>
-      (existing.value - candidate.value).abs() < 0.01 // Menos de 1 centavo de diferencia
-      );
-
-      if (!isDuplicate) {
-        uniqueCandidates.add(candidate);
-      }
-    }
-
-    return uniqueCandidates;
-  }
-
-  // Calcular score de realismo (montos más comunes en depósitos)
-  double _calculateRealismScore(double value) {
-    // Los depósitos típicos están en estos rangos
-    if (value >= 100 && value <= 10000) return 1.0;
-    if (value >= 50 && value <= 500) return 0.8;
-    if (value >= 10 && value <= 49) return 0.6;
-    if (value > 10000 && value <= 50000) return 0.7;
-    return 0.3; // Montos muy pequeños o muy grandes son menos probables
-  }
-
-  String _cleanMonetaryString(String input) {
-    // Limpiar cadena monetaria manteniendo el formato correcto
-    String cleaned = input
-        .replaceAll(RegExp(r'[^\d.,]'), '') // Mantener solo números, punto y coma
-        .replaceAllMapped(RegExp(r'\.(\d{3})'), (m) => m[1]!) // .000 -> 000
-        .replaceAllMapped(RegExp(r',(\d{3})'), (m) => m[1]!); // ,000 -> 000 (para formato europeo)
-
-    // Si termina con .00 o ,00, mantener como está
-    if (cleaned.endsWith('.00') || cleaned.endsWith(',00')) {
-      return cleaned;
-    }
-
-    return cleaned;
   }
 
   String _formatMonetaryOutput(double value) {
@@ -453,751 +288,473 @@ class _RegistroDepositoScreenState extends State<RegistroDepositoScreen> {
     return formatter.format(value);
   }
 
-  // Método auxiliar para obtener color según confianza
-  Color _getConfidenceColor(double confidence) {
-    if (confidence >= 0.8) return Colors.green;
-    if (confidence >= 0.6) return Colors.orange;
-    return Colors.red;
-  }
-
-  // Mostrar selección de múltiples opciones
- void _showMultipleOptionsSelection(List<MontoCandidate> candidates) {
-  setState(() {
-    _showManualSelection = true;
-  });
-
-  showDialog(
-    context: context,
-    builder: (BuildContext context) {
-      return AlertDialog(
-        backgroundColor: widget.notifire.getbackcolor,
-        title: Text(
-          'Se detectaron múltiples montos',
-          style: TextStyle(color: widget.notifire.getdarkscolor),
-        ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Selecciona el monto correcto (Lempiras):',
-                style: TextStyle(
-                  color: widget.notifire.getdarkscolor,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 200,
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: candidates.length,
-                  itemBuilder: (context, index) {
-                    final candidate = candidates[index];
-                    return Card(
-                      color: widget.notifire.getprimerycolor,
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.attach_money,
-                          color: _getConfidenceColor(candidate.confidence),
-                        ),
-                        title: Text(
-                          'L ${_formatMonetaryOutput(candidate.value)}',
-                          style: TextStyle(
-                            color: widget.notifire.getdarkscolor,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'Confianza: ${(candidate.confidence * 100).toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            color: widget.notifire.getdarkscolor.withOpacity(0.7),
-                          ),
-                        ),
-                        trailing: candidate.confidence >= 0.8 
-                            ? const Icon(Icons.star, color: Colors.amber)
-                            : null,
-                        onTap: () {
-                          setState(() {
-                            _montoController.text = _formatMonetaryOutput(candidate.value);
-                            _showManualSelection = false;
-                            _selectedMontoText = candidate.rawText;
-                          });
-                          Navigator.of(context).pop();
-                          
-                          CherryToast.success(
-                            title: Text('Monto establecido: L ${_formatMonetaryOutput(candidate.value)}'),
-                            backgroundColor: widget.notifire.getbackcolor,
-                          ).show(context);
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '¿No ves el monto correcto?',
-                style: TextStyle(
-                  color: widget.notifire.getdarkscolor,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _showManualMontoSelection();
-            },
-            child: Text(
-              'Ver todas las opciones',
-              style: TextStyle(color: widget.notifire.getorangeprimerycolor),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _showManualEntryOption();
-            },
-            child: const Text(
-              'Ingresar manualmente',
-              style: TextStyle(color: Colors.blue),
-            ),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-  // Método auxiliar para construir tarjetas de texto
-  Widget _buildTextLineCard(TextLine line, bool hasNumbers) {
-    return Card(
-      color: hasNumbers ? Colors.green[50] : widget.notifire.getprimerycolor,
-      margin: const EdgeInsets.symmetric(vertical: 2),
-      child: ListTile(
-        dense: true,
-        title: Text(
-          line.text,
-          style: TextStyle(
-            color: widget.notifire.getdarkscolor,
-            fontWeight: hasNumbers ? FontWeight.bold : FontWeight.normal,
-            fontSize: 14,
-          ),
-        ),
-        subtitle: hasNumbers 
-            ? const Text(
-                'Contiene números - Toque para seleccionar',
-                style: TextStyle(color: Colors.green, fontSize: 12),
-              )
-            : null,
-        onTap: () {
-          _processManualSelection(line.text);
-          Navigator.of(context).pop();
-        },
-        trailing: hasNumbers 
-            ? const Icon(Icons.attach_money, color: Colors.green, size: 20)
-            : const Icon(Icons.text_fields, color: Colors.grey, size: 20),
-      ),
-    );
-  }
-
-  // Mostrar diálogo para selección manual del monto
-  void _showManualMontoSelection() {
-    setState(() {
-      _showManualSelection = true;
-    });
-
-    // Agrupar líneas que contienen números
-    final linesWithNumbers = _detectedTextLines.where((line) => 
-      RegExp(r'\d').hasMatch(line.text)
-    ).toList();
-
-    final otherLines = _detectedTextLines.where((line) => 
-      !RegExp(r'\d').hasMatch(line.text)
-    ).toList();
-
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          backgroundColor: widget.notifire.getbackcolor,
-          title: Text(
-            'Selecciona el monto',
-            style: TextStyle(color: widget.notifire.getdarkscolor),
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (linesWithNumbers.isNotEmpty) ...[
-                  Text(
-                    'Líneas con números (más probables):',
-                    style: TextStyle(
-                      color: widget.notifire.getdarkscolor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 150,
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: linesWithNumbers.length,
-                      itemBuilder: (context, index) {
-                        final line = linesWithNumbers[index];
-                        return _buildTextLineCard(line, true);
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                
-                if (otherLines.isNotEmpty) ...[
-                  Text(
-                    'Otras líneas detectadas:',
-                    style: TextStyle(
-                      color: widget.notifire.getdarkscolor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 100,
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: otherLines.length,
-                      itemBuilder: (context, index) {
-                        final line = otherLines[index];
-                        return _buildTextLineCard(line, false);
-                      },
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                _showManualEntryOption();
-              },
-              child: Text(
-                'No veo el monto',
-                style: TextStyle(color: widget.notifire.getorangeprimerycolor),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: const Text(
-                'Cancelar',
-                style: TextStyle(color: Colors.red),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // Procesar la selección manual del usuario
-  void _processManualSelection(String selectedText) {
-    // Intentar extraer números del texto seleccionado
-    final numberRegex = RegExp(r'[\d,]+\.?\d{0,2}');
-    final matches = numberRegex.allMatches(selectedText);
-
-    if (matches.isNotEmpty) {
-      final match = matches.first;
-      final rawNumber = match.group(0)!;
-      final cleanNumber = _cleanMonetaryString(rawNumber);
-      final value = double.tryParse(cleanNumber.replaceAll(',', ''));
-
-      if (value != null && value > 0) {
-        final montoTexto = _formatMonetaryOutput(value);
-        setState(() {
-          _montoController.text = montoTexto;
-          _showManualSelection = false;
-          _selectedMontoText = selectedText;
-        });
-
-        CherryToast.success(
-          title: Text('Monto establecido: L$montoTexto'),
-          backgroundColor: widget.notifire.getbackcolor,
-        ).show(context);
-      } else {
-        _showManualEntryWithSuggestion(selectedText);
+  void _editAmount() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _amountFocus.requestFocus();
+      final target = _amountKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target,
+            duration: const Duration(milliseconds: 250), alignment: 0.3);
       }
+    });
+  }
+
+  Future<void> _showMultipleOptionsSelection(
+      Map<double, String> amounts) async {
+    if (!mounted) return;
+    setState(() => _showManualSelection = true);
+    final selected = await showDialog<DepositAmountOption>(
+        context: context,
+        builder: (dialogContext) => DepositAmountDialog(
+            colors: _colors,
+            options: [
+              for (final entry in amounts.entries)
+                DepositAmountOption(entry.key, entry.value)
+            ],
+            detectedText: _detectedTextLines.join('\n'),
+            format: _formatMonetaryOutput,
+            onManual: () {
+              Navigator.pop(dialogContext);
+              _editAmount();
+            }));
+    if (!mounted || selected == null) return;
+    setState(() {
+      _montoController.text = _formatMonetaryOutput(selected.value);
+      _selectedMontoText = selected.source;
+      _showManualSelection = false;
+    });
+  }
+
+  void _showManualMontoSelection() {
+    if (!mounted) return;
+    setState(() => _showManualSelection = true);
+    if (_detectedTextLines.isEmpty) {
+      _editAmount();
+      return;
+    }
+    showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AnimatedBuilder(
+            animation: _colors,
+            builder: (_, __) => Dialog(
+                backgroundColor: _colors.surfaceColor,
+                surfaceTintColor: Colors.transparent,
+                insetPadding: const EdgeInsets.all(20),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    side: BorderSide(color: _colors.borderColor)),
+                child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: 500,
+                        maxHeight:
+                            MediaQuery.of(dialogContext).size.height * 0.85),
+                    child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(children: [
+                                DepositIcon(DIcons.scanText,
+                                    size: 28, color: _colors.linkColor),
+                                const Spacer(),
+                                SizedBox(
+                                    width: 36,
+                                    height: 36,
+                                    child: IconButton(
+                                        tooltip: 'Cerrar',
+                                        padding: EdgeInsets.zero,
+                                        onPressed: () =>
+                                            Navigator.pop(dialogContext),
+                                        icon: DepositIcon(DIcons.x,
+                                            size: 20,
+                                            color:
+                                                _colors.secondaryTextColor))),
+                              ]),
+                              const SizedBox(height: 20),
+                              Text('Elige el monto.',
+                                  style: depositTitle(_colors, size: 25)),
+                              const SizedBox(height: 20),
+                              Text(
+                                  'No encontramos un monto claro. Toca la línea que contiene el monto de tu depósito.',
+                                  style: depositText(_colors,
+                                      size: 13,
+                                      height: 19 / 13,
+                                      color: _colors.secondaryTextColor)),
+                              const SizedBox(height: 20),
+                              for (final line in _detectedTextLines)
+                                Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: Material(
+                                        color: _colors.backgroundColor,
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            side: BorderSide(
+                                                color: _colors.borderColor)),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                            onTap: () {
+                                              Navigator.pop(dialogContext);
+                                              _processManualSelection(line);
+                                            },
+                                            child: Padding(
+                                                padding:
+                                                    const EdgeInsets.all(14),
+                                                child: Text(line,
+                                                    style: depositText(_colors,
+                                                        size: 13)))))),
+                              const SizedBox(height: 10),
+                              DepositLink(
+                                  colors: _colors,
+                                  label: 'Ingresar otro monto',
+                                  onPressed: () {
+                                    Navigator.pop(dialogContext);
+                                    _editAmount();
+                                  }),
+                            ]))))));
+  }
+
+  void _processManualSelection(String selectedText) {
+    final values = depositAmounts([selectedText], manual: true).keys;
+    if (values.length == 1) {
+      setState(() {
+        _montoController.text = _formatMonetaryOutput(values.first);
+        _selectedMontoText = selectedText;
+        _showManualSelection = false;
+      });
     } else {
-      _showManualEntryWithSuggestion(selectedText);
+      _editAmount();
     }
   }
 
-  // Mostrar opción para ingresar manualmente con sugerencia
-  void _showManualEntryWithSuggestion(String suggestion) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        final suggestionController = TextEditingController(text: suggestion);
-
-        return AlertDialog(
-          backgroundColor: widget.notifire.getbackcolor,
-          title: Text(
-            'Ingresar monto manualmente',
-            style: TextStyle(color: widget.notifire.getdarkscolor),
-          ),
-          content: TextField(
-            controller: suggestionController,
-            decoration: InputDecoration(
-              labelText: 'Texto detectado',
-              labelStyle: TextStyle(color: widget.notifire.getdarkscolor),
-              border: const OutlineInputBorder(),
-            ),
-            style: TextStyle(color: widget.notifire.getdarkscolor),
-            onChanged: (value) {
-              // Extraer números automáticamente mientras escribe
-              final numberRegex = RegExp(r'[\d,]+\.?\d{0,2}');
-              final match = numberRegex.firstMatch(value);
-              if (match != null) {
-                final cleanNumber = _cleanMonetaryString(match.group(0)!);
-                final numericValue = double.tryParse(cleanNumber.replaceAll(',', ''));
-                if (numericValue != null) {
-                  suggestionController.value = suggestionController.value.copyWith(
-                    text: _formatMonetaryOutput(numericValue),
-                    selection: TextSelection.collapsed(offset: _formatMonetaryOutput(numericValue).length),
-                  );
-                }
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: const Text('Cancelar', style: TextStyle(color: Colors.red)),
-            ),
-            TextButton(
-              onPressed: () {
-                final text = suggestionController.text;
-                final cleanNumber = _cleanMonetaryString(text);
-                final value = double.tryParse(cleanNumber.replaceAll(',', ''));
-
-                if (value != null && value > 0) {
-                  setState(() {
-                    _montoController.text = _formatMonetaryOutput(value);
-                    _showManualSelection = false;
-                  });
-                  Navigator.of(context).pop();
-
-                  CherryToast.success(
-                    title: Text('Monto establecido: L${_formatMonetaryOutput(value)}'),
-                    backgroundColor: widget.notifire.getbackcolor,
-                  ).show(context);
-                } else {
-                  CherryToast.error(
-                    title: const Text('Por favor ingrese un monto válido'),
-                    backgroundColor: widget.notifire.getbackcolor,
-                  ).show(context);
-                }
-              },
-              child: Text('Aceptar', style: TextStyle(color: widget.notifire.getorangeprimerycolor)),
-            ),
-          ],
-        );
-      },
-    );
+  String? _validateAmount(String? value) {
+    final text = value?.trim() ?? '';
+    final amount = _amount(text);
+    if (text.isEmpty) return 'Ingresa el monto de tu depósito.';
+    if (!RegExp(r'^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$').hasMatch(text) ||
+        amount == null ||
+        !amount.isFinite ||
+        amount <= 0) {
+      return 'Ingresa un monto válido mayor que cero (ej.: 1,500.00).';
+    }
+    return null;
   }
 
-  // Opción para ingresar manualmente sin sugerencias
- void _showManualEntryOption() {
-  showDialog(
-    context: context,
-    builder: (BuildContext context) {
-      final manualController = TextEditingController();
+  OutlineInputBorder _border(double radius, [Color? color, double width = 1]) =>
+      OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radius),
+          borderSide:
+              BorderSide(color: color ?? _colors.borderColor, width: width));
 
-      return AlertDialog(
-        backgroundColor: widget.notifire.getbackcolor,
-        title: Text(
-          'Ingresar monto manualmente',
-          style: TextStyle(color: widget.notifire.getdarkscolor),
-        ),
-        content: TextField(
-          controller: manualController,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: 'Monto en Lempiras',
-            labelStyle: TextStyle(color: widget.notifire.getdarkscolor),
-            prefixText: 'L ',
-            border: const OutlineInputBorder(),
-            hintText: 'Ej: 1,500.00',
-          ),
-          style: TextStyle(color: widget.notifire.getdarkscolor),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-            },
-            child: const Text('Cancelar', style: TextStyle(color: Colors.red)),
-          ),
-          TextButton(
-            onPressed: () {
-              final text = manualController.text;
-              final cleanNumber = _cleanMonetaryString(text);
-              final value = double.tryParse(cleanNumber.replaceAll(',', ''));
-
-              if (value != null && value > 0) {
-                setState(() {
-                  _montoController.text = _formatMonetaryOutput(value);
-                  _showManualSelection = false;
-                });
-                Navigator.of(context).pop();
-
-                CherryToast.success(
-                  title: Text('Monto establecido: L ${_formatMonetaryOutput(value)}'),
-                  backgroundColor: widget.notifire.getbackcolor,
-                ).show(context);
-              } else {
-                CherryToast.error(
-                  title: const Text('Por favor ingrese un monto válido en Lempiras'),
-                  backgroundColor: widget.notifire.getbackcolor,
-                ).show(context);
-              }
-            },
-            child: Text('Aceptar', style: TextStyle(color: widget.notifire.getorangeprimerycolor)),
-          ),
-        ],
-      );
-    },
-  );
-}
-
- void _showExtractionFeedback(MontoCandidate candidate, int totalCandidates) {
-  String confidenceLevel;
-  if (candidate.confidence >= 0.9) {
-    confidenceLevel = "Alta confianza";
-  } else if (candidate.confidence >= 0.7) {
-    confidenceLevel = "Media confianza";
-  } else {
-    confidenceLevel = "Baja confianza";
-  }
-
-  CherryToast.info(
-    title: Text('Monto detectado: L ${_formatMonetaryOutput(candidate.value)}'),
-    description: Text('$confidenceLevel'),
-    backgroundColor: widget.notifire.getbackcolor,
-    borderRadius: 5,
-  ).show(context);
-}
-
-  InputDecoration _customInputDecoration(String label) {
+  InputDecoration _input(String hint,
+      {bool locked = false,
+      double radius = 12,
+      EdgeInsetsGeometry padding =
+          const EdgeInsets.symmetric(horizontal: 14, vertical: 13)}) {
+    final error = depositError(_colors);
     return InputDecoration(
-      labelText: label,
-      hintStyle: TextStyle(color: widget.notifire.getdarkscolor),
-      labelStyle: TextStyle(color: widget.notifire.getdarkscolor),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
-        borderSide: const BorderSide(color: Colors.grey),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
-        borderSide:
-        BorderSide(color: widget.notifire.getorangeprimerycolor, width: 2),
-      ),
-      disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
-        borderSide: const BorderSide(color: Colors.grey),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
-        borderSide: const BorderSide(color: Colors.red),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
-        borderSide: const BorderSide(color: Colors.red),
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    );
+        hintText: hint,
+        hintStyle: depositText(_colors,
+            size: 13, height: 19 / 13, color: _colors.secondaryTextColor),
+        filled: true,
+        fillColor: _colors.surfaceColor,
+        isDense: true,
+        border: _border(radius),
+        enabledBorder: _border(radius),
+        disabledBorder: _border(radius),
+        focusedBorder: _border(radius, _colors.accentColor, 1.5),
+        errorBorder: _border(radius, error),
+        focusedErrorBorder: _border(radius, error, 1.5),
+        errorStyle: depositText(_colors, size: 11, color: error),
+        contentPadding: padding,
+        errorMaxLines: 3,
+        suffixIconConstraints:
+            const BoxConstraints(minWidth: 40, minHeight: 20),
+        suffixIcon: locked
+            ? Padding(
+                padding: const EdgeInsets.only(right: 14, left: 10),
+                child: DepositIcon(DIcons.lockKeyhole,
+                    size: 15, color: _colors.secondaryTextColor))
+            : null);
   }
+
+  Widget _label(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Text(text,
+          style: depositText(_colors,
+              size: 11, height: 16 / 11, color: _colors.secondaryTextColor)));
+
+  Widget _note(String text, {TextAlign align = TextAlign.left}) => Text(text,
+      textAlign: align,
+      style: depositText(_colors,
+          size: 11, height: 16 / 11, color: _colors.secondaryTextColor));
+
+  Widget _field(String label, TextEditingController controller,
+          {bool locked = false,
+          TextInputType? keyboard,
+          String? Function(String?)? validator,
+          String? hint,
+          int lines = 1,
+          double bottom = 14}) =>
+      Padding(
+          padding: EdgeInsets.only(bottom: bottom),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _label(label),
+            TextFormField(
+                controller: controller,
+                readOnly: locked || _sending,
+                keyboardType: keyboard,
+                minLines: lines,
+                maxLines: lines,
+                textInputAction:
+                    lines > 1 ? TextInputAction.newline : TextInputAction.next,
+                style: depositText(_colors,
+                    size: 13,
+                    height: 19 / 13,
+                    color: locked
+                        ? _colors.secondaryTextColor
+                        : _colors.textColor),
+                cursorColor: _colors.accentColor,
+                decoration: lines > 1
+                    ? _input(hint ?? label,
+                        radius: 14, padding: const EdgeInsets.all(14))
+                    : _input(hint ?? label, locked: locked),
+                validator: validator),
+          ]));
+
+  Widget _section(String number, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text('$number  $text',
+          style:
+              depositText(_colors, weight: FontWeight.w700, height: 20 / 14)));
+
+  Widget _receipt() => DepositPanel(
+      colors: _colors,
+      child: Column(children: [
+        if (_image == null) ...[
+          Container(
+              width: 52,
+              height: 52,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: _colors.getpurplcolor as Color,
+                  borderRadius: BorderRadius.circular(16)),
+              child: DepositIcon(DIcons.imagePlus,
+                  color: _colors.linkColor, size: 26)),
+          const SizedBox(height: 12),
+          Text('Agrega tu comprobante',
+              textAlign: TextAlign.center,
+              style: depositText(_colors,
+                  size: 16, weight: FontWeight.w600, height: 23 / 16)),
+          const SizedBox(height: 12),
+          Text('Usa una imagen completa y legible.',
+              textAlign: TextAlign.center,
+              style: depositText(_colors,
+                  size: 12,
+                  height: 17 / 12,
+                  color: _colors.secondaryTextColor)),
+        ] else ...[
+          ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                  color: _colors.getpurplcolor as Color,
+                  child: Image.file(_image!,
+                      height: 180,
+                      width: double.infinity,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => SizedBox(
+                          height: 120,
+                          child: Center(
+                              child: DepositIcon(DIcons.imagePlus,
+                                  size: 40, color: _colors.linkColor)))))),
+          const SizedBox(height: 12),
+          Text(_image!.path.split(RegExp(r'[/\\]')).last,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: depositText(_colors,
+                  size: 12,
+                  height: 17 / 12,
+                  color: _colors.secondaryTextColor)),
+        ],
+        const SizedBox(height: 12),
+        SizedBox(
+            width: double.infinity,
+            child: DepositButton(
+                colors: _colors,
+                label: _reading
+                    ? 'Leyendo comprobante…'
+                    : _image == null
+                        ? 'Seleccionar imagen'
+                        : 'Cambiar imagen',
+                busy: _reading,
+                onPressed: _sending ? null : _pickImage)),
+        if (_image != null && !_reading)
+          Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: DepositLink(
+                  colors: _colors,
+                  size: 12,
+                  label: 'Quitar imagen',
+                  onPressed: _sending
+                      ? null
+                      : () => setState(() {
+                            _image = null;
+                            _selectedMontoText = null;
+                            _showManualSelection = false;
+                            _detectedTextLines.clear();
+                          }))),
+      ]));
+
+  Widget _amountField() => TextFormField(
+      key: _amountKey,
+      controller: _montoController,
+      focusNode: _amountFocus,
+      readOnly: _sending,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: TextInputAction.done,
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+      cursorColor: _colors.accentColor,
+      style: depositText(_colors,
+          size: 30, weight: FontWeight.w600, height: 44 / 30),
+      decoration: _input('0.00',
+              radius: 16, padding: const EdgeInsets.fromLTRB(0, 18, 18, 18))
+          .copyWith(
+              hintStyle: depositText(_colors,
+                  size: 30,
+                  weight: FontWeight.w600,
+                  height: 44 / 30,
+                  color: _colors.secondaryTextColor),
+              prefixIcon: Padding(
+                  padding: const EdgeInsets.only(left: 18, right: 10),
+                  child: Text('L',
+                      style: depositTitle(_colors, size: 24)
+                          .copyWith(color: _colors.linkColor))),
+              prefixIconConstraints:
+                  const BoxConstraints(minWidth: 0, minHeight: 0)),
+      validator: _validateAmount);
+
+  Widget _form() => Form(
+      key: _formKey,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Tu pago, en un paso.',
+            style: depositTitle(_colors, letterSpacing: -0.8)),
+        const SizedBox(height: 8),
+        Text('Adjunta tu comprobante y confirma los datos de tu depósito.',
+            style: depositText(_colors,
+                size: 13, height: 19 / 13, color: _colors.secondaryTextColor)),
+        const SizedBox(height: 24),
+        _section('01', 'Comprobante de pago'),
+        _receipt(),
+        if (_imageError != null)
+          Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Semantics(
+                  liveRegion: true,
+                  child: Text(_imageError!,
+                      style: depositText(_colors,
+                          size: 12, color: depositError(_colors))))),
+        const SizedBox(height: 12),
+        _note('Te ayudamos a encontrar el monto. Revísalo antes de enviar.'),
+        const SizedBox(height: 24),
+        _section('02', 'Monto del depósito'),
+        _amountField(),
+        const SizedBox(height: 10),
+        _note(_selectedMontoText != null
+            ? 'Monto sugerido desde el comprobante. Confírmalo antes de enviar.'
+            : 'Ingresa el monto en lempiras o usa el detectado en la imagen.'),
+        if (_showManualSelection && _image != null && !_reading)
+          DepositLink(
+              colors: _colors,
+              alignLeft: true,
+              size: 12,
+              weight: FontWeight.w400,
+              label: 'Ver todo el texto detectado',
+              onPressed: _showManualMontoSelection),
+        const SizedBox(height: 24),
+        _section('03', 'Tus datos'),
+        _field('Nombre', _nombreClienteController,
+            locked: _nameLocked,
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Ingresa tu nombre.'
+                : null),
+        _field('Identidad', identidad ? _identidadController : _identidadVista,
+            locked: !identidad,
+            keyboard: TextInputType.number,
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Ingresa tu identidad.'
+                : null),
+        _field('Número de teléfono', _telefonoController,
+            keyboard: TextInputType.phone,
+            bottom: 24,
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Ingresa tu teléfono.'
+                : null),
+        _field('Comentario · opcional', _comentarioController,
+            lines: 3,
+            bottom: 24,
+            keyboard: TextInputType.multiline,
+            hint: 'Agrega un detalle sobre tu depósito…'),
+        if (_error != null)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Semantics(
+                  liveRegion: true,
+                  child: Text(_error!,
+                      style: depositText(_colors,
+                          size: 13, color: depositError(_colors))))),
+        DepositButton(
+            colors: _colors,
+            label: _sending ? 'Enviando comprobante…' : 'Registrar depósito',
+            busy: _sending,
+            onPressed: _reading ? null : sendDatos),
+        const SizedBox(height: 24),
+        SizedBox(
+            width: double.infinity,
+            child: _note(
+                'El registro envía tu comprobante; no confirma la aplicación del pago.',
+                align: TextAlign.center)),
+      ]));
 
   @override
-  Widget build(BuildContext context) {
-    final double width = MediaQuery.of(context).size.width;
-
-    return Scaffold(
-      backgroundColor: widget.notifire.getprimerycolor,
-      appBar: AppBar(
-        elevation: 0,
-        centerTitle: true,
-        title: Text(
-          'Registro de Depósito Bancario',
-          style: TextStyle(
-            fontSize: 20,
-            fontFamily: 'Gilroy Bold',
-            color: widget.notifire.getdarkscolor,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-        backgroundColor: widget.notifire.getbackcolor,
-        leading: GestureDetector(
-          onTap: () {
-            Navigator.pop(context);
-          },
-          child: Container(
-            height: 40,
-            width: 40,
-            margin: const EdgeInsets.all(8),
-         
-            child: Icon(Icons.arrow_back, color: widget.notifire.getdarkscolor),
-          ),
-        ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              children: <Widget>[
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _nombreClienteController,
-                  decoration: _customInputDecoration('Nombre'),
-                  style: TextStyle(color: widget.notifire.getdarkscolor),
-                  keyboardType: TextInputType.text,
-                  enabled: false,
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _identidadController,
-                  decoration: _customInputDecoration('Identidad'),
-                  style: TextStyle(color: widget.notifire.getdarkscolor),
-                  keyboardType: TextInputType.number,
-                  enabled: identidad,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'La identidad es obligatoria';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-                GestureDetector(
-                  onTap: _pickImage,
-                  child: Container(
-                    height: 200,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: widget.notifire.getdarkscolor),
-                      color: widget.notifire.getprimerycolor,
-                    ),
-                    child: _image == null
-                        ? Center(
-                      child: Text(
-                        'Toque para subir la imagen del depósito',
-                        style: TextStyle(
-                            color: widget.notifire.getdarkscolor),
-                      ),
-                    )
-                        : Stack(
-                      children: [
-                        Positioned.fill(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: Image.file(
-                              _image!,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                _image = null;
-                                _montoController.clear();
-                                _showManualSelection = false;
-                                _selectedMontoText = null;
-                              });
-                            },
-                            child: const CircleAvatar(
-                              backgroundColor: Colors.red,
-                              radius: 15,
-                              child: Icon(
-                                Icons.close,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_image == null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8.0),
-                    child: Text(
-                      'La imagen es obligatoria',
-                      style: TextStyle(color: widget.notifire.getdarkscolor),
-                    ),
-                  ),
-
-                // Indicador de selección manual
-                if (_showManualSelection && _image != null)
-                  Container(
-                    margin: const EdgeInsets.only(top: 16, bottom: 16),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.orange[50],
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.orange),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.info, color: Colors.orange),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'No se pudo detectar automáticamente el monto. Toque aquí para seleccionarlo manualmente.',
-                            style: TextStyle(color: Colors.orange[800]),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.help_outline, color: Colors.orange),
-                          onPressed: _showManualMontoSelection,
-                        ),
-                      ],
-                    ),
-                  ),
-
-                // Confirmación de monto seleccionado
-                if (_selectedMontoText != null)...[
-  const SizedBox(height: 20),
-
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.green[50],
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.green),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.check_circle, color: Colors.green),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Monto seleccionado: "$_selectedMontoText"',
-                            style: TextStyle(color: Colors.green[800]),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                ],
-                              
-
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _telefonoController,
-                  style: TextStyle(color: widget.notifire.getdarkscolor),
-
-                  decoration: _customInputDecoration('Número de Teléfono'),
-                  keyboardType: TextInputType.phone,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'El número de teléfono es obligatorio';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _montoController,
-                  decoration: _customInputDecoration('Monto'),
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(color: widget.notifire.getdarkscolor),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Por favor ingrese el monto';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _comentarioController,
-                  decoration: _customInputDecoration('Comentario'),
-                  style: TextStyle(color: widget.notifire.getdarkscolor),
-                  keyboardType: TextInputType.multiline,
-                  maxLines: 3,
-                ),
-                const SizedBox(height: 20),
-                GestureDetector(
-                  onTap: () {
-                    if (_formKey.currentState!.validate()) {
-                      sendDatos();
-                    } else {
-                      CherryToast.warning(
-                        backgroundColor: widget.notifire.getbackcolor,
-                        title: Text('Campos Vacios',
-                            style:
-                            TextStyle(color: widget.notifire.getdarkscolor),
-                            textAlign: TextAlign.start),
-                        borderRadius: 5,
-                      ).show(context);
-                    }
-                  },
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Custombutton.button(
-                        widget.notifire.getorangeprimerycolor,
-                        'Realizar Registro',
-                        width / 1.5,
-                        icon: Icons.attach_money_rounded,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// Clase auxiliar para candidatos de monto
-class MontoCandidate {
-  final double value;
-  final String rawText;
-  final double confidence;
-  final String reason;
-  final TextLine line;
-
-  MontoCandidate({
-    required this.value,
-    required this.rawText,
-    required this.confidence,
-    required this.reason,
-    required this.line,
-  });
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: _colors,
+      builder: (context, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: _colors.isDark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: PopScope(
+              canPop: !_sending,
+              child: Scaffold(
+                  backgroundColor: _colors.backgroundColor,
+                  body: SafeArea(
+                      child: _sent
+                          ? DepositSuccess(
+                              colors: _colors,
+                              amount: _formatMonetaryOutput(
+                                  _amount(_montoController.text)!),
+                              filename: pcNombreArchivo ?? '',
+                              onReturn: () => Navigator.pop(context))
+                          : Column(children: [
+                              DepositNavBar(
+                                  colors: _colors,
+                                  title: 'Registrar depósito',
+                                  canGoBack: !_sending),
+                              Expanded(
+                                  child: GestureDetector(
+                                      onTap: () =>
+                                          FocusScope.of(context).unfocus(),
+                                      behavior: HitTestBehavior.translucent,
+                                      child: SingleChildScrollView(
+                                          padding: const EdgeInsets.fromLTRB(
+                                              20, 18, 20, 28),
+                                          child: Center(
+                                              child: ConstrainedBox(
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                          maxWidth: 560),
+                                                  child: _form()))))),
+                            ]))))));
 }

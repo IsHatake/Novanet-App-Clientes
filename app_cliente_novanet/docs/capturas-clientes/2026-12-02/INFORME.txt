@@ -1,0 +1,34 @@
+REVISION DE NOVANET EN TELEFONO REAL — 2 de diciembre de 2026
+
+Dispositivo: Samsung Galaxy A05 (SM-A055M), conectado por USB/ADB.
+Aplicación instalada: com.prestaditonovanet.novanet, versión 2.11.1 (33), depurable.
+Resultado: 47 capturas PNG originales del teléfono, verificadas como imágenes válidas.
+Método: navegación por los controles visibles, capturas con ADB y revisión del registro del proceso de Novanet. No se recompiló ni se modificó el código de la aplicación.
+
+COBERTURA
+Inicio, detalle de servicio, perfil, historial de pagos, referidos, formulario de referencia, usuarios familiares, formulario de familiar, QR para compartir, recuperación de contraseña, notificaciones, contacto, servicios contratados, catálogo de productos, imagen de producto, carrito, solicitudes, depósito bancario, pago web y prueba de velocidad.
+Hogar inteligente: dispositivos, cámara sin conexión, galerías, alertas, horarios, formulario de horario, firmware, ajustes, administración, escenas, formulario de rutina, vinculación AP, cuenta y formulario de hogar.
+Acceso público: bienvenida, inicio principal/familiar, lector QR y verificación manual del DNI principal.
+
+HALLAZGOS
+1. La cámara figura sin conexión. No se pudo validar video en vivo, audio, movimiento ni cambios físicos del equipo. Capturas 26 y 27.
+2. Un ajuste de sensibilidad del sonido aparece en chino. Capturas 34 y 35. En lib/models/tuya_point.dart existe traducción de los valores de decibel_sensitivity, pero falta una etiqueta española para ese código; el nombre recibido del dispositivo termina siendo visible.
+3. El catálogo queda desplazado al abrir Agregar Productos; parte del texto de ayuda aparece fuera del área visible bajo el encabezado. Captura 16. El código desplaza el contenido hasta maxScrollExtent al abrirlo.
+4. El pago web carga y presenta el total y los servicios. La presentación utiliza una columna estrecha con textos pequeños en este teléfono. Captura 22. No se confirmó el monto ni se avanzó a una transacción.
+5. El test de velocidad cargó y mostró un resultado. Captura 23; es una medición puntual de esta conexión, no una evaluación del servicio contratado.
+6. No se encontraron coincidencias de excepciones Flutter ni errores fatales al consultar el buffer disponible del PID de Novanet. Esto no demuestra ausencia de fallos en flujos no ejecutados. Resultado en errores-runtime.txt. Se observaron mensajes FORTIFY al terminar algunas herramientas de shell; el proceso Novanet mantuvo su PID durante el recorrido, por lo que no se atribuyen a un cierre de la app.
+
+LIMITES DEL RECORRIDO
+Se usó una cuenta principal ya abierta al comenzar. No se confirmó ningún pago, compra, solicitud, alta de usuario, cambio de contraseña, rutina, horario, nombre, firmware ni desvinculación.
+No se enviaron mensajes, correos de recuperación ni códigos de verificación. No se modificaron los interruptores de cámara.
+No se capturaron el manual externo ni el comprobante de pago. La apertura del comprobante enlazado por Novanet en ptdto.com fue bloqueada por revisión automática porque envía a ese sitio externo el identificador privado de una transacción; se solicitó aprobación específica, sin reintentar la apertura.
+No se capturaron estados de éxito posteriores a esas operaciones, acceso real de una cuenta familiar, video en vivo de la cámara desconectada, autenticación/registro/recuperación de Tuya (su sesión ya estaba abierta), ni pantallas condicionadas a permisos ausentes de esta cuenta, como monitoreo de cámaras de Novanet.
+El lector QR se abrió, sin escanear códigos. El registro manual se capturó antes de verificar el DNI. La creación de hogar se cerró sin guardar.
+La aplicación terminó en el inicio de sesión principal, al volver por la navegación normal. No se pulsó Cerrar sesión ni se borraron datos.
+Las capturas contienen datos personales, identificadores, QR y datos de servicios visibles de la cuenta utilizada. Son material de revisión interno; no están anonimizadas para difusión pública.
+
+ARCHIVOS
+index.html: galería local con todas las capturas y enlace a cada PNG.
+contacto-01.jpg y contacto-02.jpg: vistas generales de las capturas.
+manifest.json: títulos, dimensiones y SHA-256 de los PNG.
+capturar.ps1: herramienta de captura utilizada; requiere ADB y un teléfono autorizado.

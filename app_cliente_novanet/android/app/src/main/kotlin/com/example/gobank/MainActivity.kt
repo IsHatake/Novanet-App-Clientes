@@ -1,12 +1,13 @@
 package com.prestaditonovanet.novanet
 
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.EventChannel
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 
 class MainActivity: FlutterFragmentActivity() {
-<<<<<<< Updated upstream
-    
-}
-=======
     companion object {
         private val cameraFactories = WeakHashMap<FlutterEngine, WeakReference<TuyaCameraFactory>>()
     }
@@ -90,4 +91,3 @@ class MainActivity: FlutterFragmentActivity() {
         super.onDestroy()
     }
 }
->>>>>>> Stashed changes

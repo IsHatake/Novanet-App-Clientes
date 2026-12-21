@@ -1,0 +1,331 @@
+[
+  {
+    "archivo": "01-inicio.png",
+    "titulo": "Inicio",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "b51e716e3cadddb3634d6a056e937008ee145fd5138adc494d58ba2f90877f35"
+  },
+  {
+    "archivo": "02-perfil.png",
+    "titulo": "Perfil",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "0b8a7249a5bce867d5a9606f4d6f7eb8e956289584196d8511aff380e73ee031"
+  },
+  {
+    "archivo": "03-datos-del-perfil.png",
+    "titulo": "Datos del perfil",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "09eef3ba24520d4ef617cbd278b876354d073688a33367c8f7e06d066c2ced5e"
+  },
+  {
+    "archivo": "04-historial-de-pagos.png",
+    "titulo": "Historial de pagos",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "dae76db197eb4165390f65596da73e85eac6fc0f261886e5b88faa538d2ee83e"
+  },
+  {
+    "archivo": "06-referidos.png",
+    "titulo": "Referidos",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "764140f1c6baec42f7711ffb75e6852a755a8be4682769e671c6d4f6c77f1feb"
+  },
+  {
+    "archivo": "07-referir-cliente.png",
+    "titulo": "Referir cliente",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "4f45baac88859503258bfc3556673f72df127f3b0f3f0e1d1e6aa54d30960574"
+  },
+  {
+    "archivo": "08-usuarios-familiares.png",
+    "titulo": "Usuarios familiares",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "de772b1a007e1589d1b47e6dd54bd06f4f7b928cbcb187719123215368c00945"
+  },
+  {
+    "archivo": "09-agregar-familiar.png",
+    "titulo": "Agregar familiar",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "932417505951309aa94c8a4125204d9f27a5dc7066f78dc197d75fe8e29749fc"
+  },
+  {
+    "archivo": "10-compartir-qr.png",
+    "titulo": "Compartir acceso por QR",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "b7373e8edcfa0a8816f7187e0fc5bdd055c71972fe0445961a0539b29ae2062a"
+  },
+  {
+    "archivo": "11-perfil-opciones.png",
+    "titulo": "Perfil opciones",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "5a5d826a44b7086c270e541b911d3bedb92670dd93ee4e4a5f039e4f2606720f"
+  },
+  {
+    "archivo": "12-cambiar-contrasena.png",
+    "titulo": "Cambiar contraseña",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "02916169a2fef8c0d426cc0d0f87345ab1ae3bda4ef796ef5421c6ca5f6a9fc3"
+  },
+  {
+    "archivo": "13-notificaciones.png",
+    "titulo": "Notificaciones",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "ee33dca6e748a55114d0e554650215d257829d1eb27bf094b43aeb1c84df66d3"
+  },
+  {
+    "archivo": "14-contactar-soporte.png",
+    "titulo": "Contactar soporte",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "aed5fe7c1e26f19f5f7423028f8a586260aa464009bc92d7d85f02d69d988abd"
+  },
+  {
+    "archivo": "15-catalogo-servicios.png",
+    "titulo": "Servicios contratados",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "23661b28ece36401b3252a883852a68824463a382b8178239d3c022637f441a0"
+  },
+  {
+    "archivo": "16-agregar-productos.png",
+    "titulo": "Agregar productos",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "0ced9dd1cc5d75a743d255dbde72addb3f54197ad20efa8e4e23e8b5384f0270"
+  },
+  {
+    "archivo": "17-detalle-producto.png",
+    "titulo": "Imagen ampliada del producto",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "9925122df3aacf2a7584179260a1b564c7d6e5d0fd717b33e5422310cb98a917"
+  },
+  {
+    "archivo": "18-carrito.png",
+    "titulo": "Carrito vacío",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "1dc511418f91980641caa390c8ab4d42351bf863911aaa0122bf98c95bce0194"
+  },
+  {
+    "archivo": "19-solicitudes-productos.png",
+    "titulo": "Solicitudes productos",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "70684c73c21cab9ad8db48c5010c9a8091731ac19bb38d435b44deb30b0800d7"
+  },
+  {
+    "archivo": "20-opciones-pago.png",
+    "titulo": "Opciones pago",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "0bb5f18272aacf4d7d7fdb792204d53fa1ca046c2dfae80ec244637ef8a01887"
+  },
+  {
+    "archivo": "21-registrar-deposito.png",
+    "titulo": "Registrar deposito",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "7eb48d7ff345e86e057bb8930f4053bb33e7bce7f5297036b5180d3e1b4a52fd"
+  },
+  {
+    "archivo": "22-pago-en-linea.png",
+    "titulo": "Pago en línea: confirmación del monto",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "3c0aa4681fd14b798693de97e140d92169679f29a4bfbf572ff4ec84cd1e4dbd"
+  },
+  {
+    "archivo": "23-test-velocidad.png",
+    "titulo": "Test velocidad",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "777db9a61fbcb11f3ca799a9f8f16c413c5db8c5c439d1a34c86d0960824bdba"
+  },
+  {
+    "archivo": "24-detalle-servicio.png",
+    "titulo": "Detalle servicio",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "e289f07a2436a0a64b5fe3d1203c94f1615cb7ab52c0917bd6ad92963277c781"
+  },
+  {
+    "archivo": "25-inicio-hogar-inteligente.png",
+    "titulo": "Acceso a hogar inteligente desde el inicio",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "706e229dc7cecfb0f80f524a305ecb2eefbdee34c126ca572423bfb0969006c9"
+  },
+  {
+    "archivo": "26-hogar-inteligente.png",
+    "titulo": "Hogar inteligente: dispositivos",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "b29b51cb39685bbac09dd7743a9b90a2eb51c722a80b3581d212d6687c0044bb"
+  },
+  {
+    "archivo": "27-camara-sin-conexion.png",
+    "titulo": "Camara sin conexion",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "cf48ec5ba2a81835337b4d144b1f8f4adca64edd3a9abd57c1e1b4aa504b26ed"
+  },
+  {
+    "archivo": "28-galeria-capturas.png",
+    "titulo": "Capturas y grabaciones del teléfono",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "2e6b946aa0167b750884c58ee755d5ee391476db3ff36f905a8dc79bb9abc6e9"
+  },
+  {
+    "archivo": "29-alertas-camara.png",
+    "titulo": "Alertas de seguridad",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "8c42a0df0e42415dbbdc0d7d03ba25f9bc986b7af1e75e57b5799e095a15e481"
+  },
+  {
+    "archivo": "30-camara-opciones.png",
+    "titulo": "Camara opciones",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "ce1f885f3865109cbc4cbddb1e7e88ee820ec81465bfc38a858a9a17eab5fa80"
+  },
+  {
+    "archivo": "31-horarios-temporizadores.png",
+    "titulo": "Horarios temporizadores",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "3855595a612542a38cfd2adb4e54adb6e70191a2a675b27c8352a7cec4602e6e"
+  },
+  {
+    "archivo": "32-firmware.png",
+    "titulo": "Firmware",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "084008794950c8b2d6974c8ec5d74e8c20b72e7be3f4c60188196639f47fc259"
+  },
+  {
+    "archivo": "33-ajustes-camara.png",
+    "titulo": "Desplegar ajustes de cámara",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "e4fbc91086f023994b0f32ec8344a21bf21283b19224a8e5cb554e987671277e"
+  },
+  {
+    "archivo": "34-ajustes-camara-continuacion.png",
+    "titulo": "Ajustes de cámara: continuación",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "85811af374e37aa706703432677b9d61bf12fd325e8500f4d91bd8c8aa5dddd0"
+  },
+  {
+    "archivo": "35-ajustes-camara-final.png",
+    "titulo": "Ajustes de cámara: final",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "3e8b0afb8dc79b9dfb22619bba66180e1da5cf699b21d138d35e024a1b29ff14"
+  },
+  {
+    "archivo": "36-administrar-dispositivo.png",
+    "titulo": "Administrar dispositivo",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "9aeee2e50cbcc617d2c37d93dc1807fd61063f6991f99c9911cbc5a21fa4eab7"
+  },
+  {
+    "archivo": "37-escenas-automatizaciones.png",
+    "titulo": "Escenas y automatizaciones",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "36b1d87ed1fa411b25a105eed94abadfabf9c37224947f648e5e9d435af07bfe"
+  },
+  {
+    "archivo": "38-crear-rutina.png",
+    "titulo": "Crear rutina",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "427b78c942f14029a03a5ab3c42cbc1790696b6c3ccdc251e5fdac69560f19ee"
+  },
+  {
+    "archivo": "39-vincular-dispositivo.png",
+    "titulo": "Vincular dispositivo por Wi-Fi AP",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "4edec93ff91a2702c4f75eac91de4a75334538915fa7367562b10a0aa9d925d4"
+  },
+  {
+    "archivo": "40-cuenta-hogar.png",
+    "titulo": "Cuenta hogar",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "88453fdb93d6c77a90dc8d0f2f9f8e17570110e1214f1f4acfbe60c601046ecd"
+  },
+  {
+    "archivo": "41-crear-hogar.png",
+    "titulo": "Crear hogar",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "7b0efb1bf1c41cb182db9d35d04b57d7592a6643898aa6996865e486dcfc3de0"
+  },
+  {
+    "archivo": "42-crear-horario.png",
+    "titulo": "Nuevo horario",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "b240cf68e205648216da70e28abb0955d023bc03880f54516e202755e227115c"
+  },
+  {
+    "archivo": "43-menu-familiares.png",
+    "titulo": "Menú de usuarios familiares",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "1985ceb445fa9c283e880d340512995d0c68a5456cc4ce133d3767a685014012"
+  },
+  {
+    "archivo": "44-bienvenida.png",
+    "titulo": "Bienvenida",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "9a343b57615202dc8db5d26d29932c8bbb7742920111d9efdd4c5b15866b7388"
+  },
+  {
+    "archivo": "45-iniciar-sesion.png",
+    "titulo": "Inicio de sesión principal",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "30b03d339f94c129628b556dbc96ca2f071b5e4e16e88b55d988a11c15208a22"
+  },
+  {
+    "archivo": "46-inicio-sesion-familiar.png",
+    "titulo": "Inicio de sesión familiar",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "862007890e0786c5e4dfda8652b444a25a5d79e6a8e66d78db134993c5b29ca1"
+  },
+  {
+    "archivo": "47-escanear-qr-familiar.png",
+    "titulo": "Escanear QR de usuario principal",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "83d7019062756ced3acb9bf25f51d58f5cc0118a1112b65131e497e66debf2da"
+  },
+  {
+    "archivo": "48-registro-familiar-manual.png",
+    "titulo": "Registro familiar manual: verificar DNI",
+    "ancho": 720,
+    "alto": 1600,
+    "sha256": "02bc1bc36c394cc13571f8bd00d6f9563a502017f1c71bfbab37f6341caff187"
+  }
+]

@@ -1,0 +1,332 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../utils/colornotifire.dart';
+
+TextStyle depositText(ColorNotifire colors,
+        {double size = 14,
+        FontWeight weight = FontWeight.w400,
+        Color? color}) =>
+    GoogleFonts.inter(
+        fontSize: size,
+        height: 1.45,
+        fontWeight: weight,
+        color: color ?? colors.textColor);
+TextStyle depositTitle(ColorNotifire colors, {double size = 26}) =>
+    GoogleFonts.manrope(
+        fontSize: size,
+        height: 1.2,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -size * 0.02,
+        color: colors.textColor);
+
+class DepositPanel extends StatelessWidget {
+  final ColorNotifire colors;
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  const DepositPanel(
+      {Key? key,
+      required this.colors,
+      required this.child,
+      this.radius = 20,
+      this.padding = const EdgeInsets.all(24)})
+      : super(key: key);
+  @override
+  Widget build(BuildContext context) => Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+          color: colors.surfaceColor,
+          border: Border.all(color: colors.borderColor),
+          borderRadius: BorderRadius.circular(radius)),
+      child: child);
+}
+
+class DepositButton extends StatelessWidget {
+  final ColorNotifire colors;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+  const DepositButton(
+      {Key? key,
+      required this.colors,
+      required this.label,
+      this.onPressed,
+      this.busy = false})
+      : super(key: key);
+  @override
+  Widget build(BuildContext context) => FilledButton(
+      onPressed: busy ? null : onPressed,
+      style: FilledButton.styleFrom(
+          backgroundColor: colors.accentColor,
+          foregroundColor:
+              colors.isDark ? colors.backgroundColor : colors.textColor,
+          disabledBackgroundColor: colors.accentColor.withOpacity(0.6),
+          minimumSize: const Size.fromHeight(48),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+      child: busy
+          ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colors.isDark
+                          ? colors.backgroundColor
+                          : colors.textColor)),
+              const SizedBox(width: 10),
+              Flexible(
+                  child: Text(label,
+                      style: depositText(colors,
+                          weight: FontWeight.w700,
+                          color: colors.isDark
+                              ? colors.backgroundColor
+                              : colors.textColor)))
+            ])
+          : Text(label,
+              textAlign: TextAlign.center,
+              style: depositText(colors,
+                  weight: FontWeight.w700,
+                  color: colors.isDark
+                      ? colors.backgroundColor
+                      : colors.textColor)));
+}
+
+class DepositAmountOption {
+  final double value;
+  final String source;
+  const DepositAmountOption(this.value, this.source);
+}
+
+class DepositAmountDialog extends StatefulWidget {
+  final ColorNotifire colors;
+  final List<DepositAmountOption> options;
+  final String detectedText;
+  final String Function(double) format;
+  final VoidCallback onManual;
+  const DepositAmountDialog(
+      {Key? key,
+      required this.colors,
+      required this.options,
+      required this.detectedText,
+      required this.format,
+      required this.onManual})
+      : super(key: key);
+  @override
+  State<DepositAmountDialog> createState() => _DepositAmountDialogState();
+}
+
+class _DepositAmountDialogState extends State<DepositAmountDialog> {
+  int _selected = 0;
+  bool _showText = false;
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: widget.colors,
+      builder: (context, _) {
+        final c = widget.colors;
+        return Dialog(
+            backgroundColor: c.surfaceColor,
+            insetPadding: const EdgeInsets.all(20),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: c.borderColor)),
+            child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: 500,
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+                child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(children: [
+                            Icon(Icons.document_scanner_outlined,
+                                size: 26, color: c.linkColor),
+                            const Spacer(),
+                            IconButton(
+                                tooltip: 'Cerrar',
+                                onPressed: () => Navigator.pop(context),
+                                icon: Icon(Icons.close,
+                                    color: c.secondaryTextColor))
+                          ]),
+                          const SizedBox(height: 20),
+                          Text('Confirma el monto.', style: depositTitle(c)),
+                          const SizedBox(height: 20),
+                          Text(
+                              'Encontramos varios valores. Elige el que corresponde al depósito.',
+                              style:
+                                  depositText(c, color: c.secondaryTextColor)),
+                          const SizedBox(height: 22),
+                          for (var i = 0; i < widget.options.length; i++)
+                            Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: Semantics(
+                                    selected: _selected == i,
+                                    button: true,
+                                    child: Material(
+                                        color: c.backgroundColor,
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            side: BorderSide(
+                                                color: _selected == i
+                                                    ? c.accentColor
+                                                    : c.borderColor)),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                            onTap: () =>
+                                                setState(() => _selected = i),
+                                            child: Padding(
+                                                padding:
+                                                    const EdgeInsets.all(16),
+                                                child: Row(children: [
+                                                  Expanded(
+                                                      child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: [
+                                                        Text(
+                                                            'L ${widget.format(widget.options[i].value)}',
+                                                            style: depositTitle(
+                                                                c,
+                                                                size: 22)),
+                                                        const SizedBox(
+                                                            height: 6),
+                                                        Text(
+                                                            'Texto detectado: ${widget.options[i].source}',
+                                                            style: depositText(
+                                                                c,
+                                                                size: 12,
+                                                                color: c
+                                                                    .secondaryTextColor))
+                                                      ])),
+                                                  const SizedBox(width: 12),
+                                                  Icon(
+                                                      _selected == i
+                                                          ? Icons
+                                                              .check_circle_outline
+                                                          : Icons
+                                                              .radio_button_unchecked,
+                                                      color: _selected == i
+                                                          ? c.linkColor
+                                                          : c.secondaryTextColor,
+                                                      size: 22),
+                                                ])))))),
+                          const SizedBox(height: 4),
+                          DepositButton(
+                              colors: c,
+                              label:
+                                  'Usar L ${widget.format(widget.options[_selected].value)}',
+                              onPressed: () => Navigator.pop(
+                                  context, widget.options[_selected])),
+                          const SizedBox(height: 20),
+                          TextButton(
+                              onPressed: widget.onManual,
+                              child: Text('Ingresar otro monto',
+                                  textAlign: TextAlign.center,
+                                  style: depositText(c,
+                                      weight: FontWeight.w600,
+                                      color: c.linkColor))),
+                          const SizedBox(height: 18),
+                          TextButton(
+                              onPressed: () =>
+                                  setState(() => _showText = !_showText),
+                              style: TextButton.styleFrom(
+                                  alignment: Alignment.centerLeft,
+                                  padding: EdgeInsets.zero),
+                              child: Text(
+                                  _showText
+                                      ? 'Ocultar texto detectado'
+                                      : 'Ver todo el texto detectado',
+                                  style: depositText(c,
+                                      size: 12, color: c.linkColor))),
+                          if (_showText)
+                            Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: SelectableText(widget.detectedText,
+                                    style: depositText(c, size: 12))),
+                        ]))));
+      });
+}
+
+class DepositSuccess extends StatelessWidget {
+  final ColorNotifire colors;
+  final String amount, filename;
+  final VoidCallback onReturn;
+  const DepositSuccess(
+      {Key? key,
+      required this.colors,
+      required this.amount,
+      required this.filename,
+      required this.onReturn})
+      : super(key: key);
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+          child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              child: Center(
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 540),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 28, vertical: 36),
+                          child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                    width: 80,
+                                    height: 80,
+                                    decoration: BoxDecoration(
+                                        color: colors.getpurplcolor,
+                                        borderRadius:
+                                            BorderRadius.circular(28)),
+                                    child: Icon(Icons.check,
+                                        size: 42, color: colors.linkColor)),
+                                const SizedBox(height: 28),
+                                Text('Comprobante enviado',
+                                    textAlign: TextAlign.center,
+                                    style: depositTitle(colors, size: 28)),
+                                const SizedBox(height: 24),
+                                Text(
+                                    'Tu depósito se registró correctamente. Esto no confirma todavía la aplicación del pago.',
+                                    textAlign: TextAlign.center,
+                                    style: depositText(colors,
+                                        color: colors.secondaryTextColor)),
+                                const SizedBox(height: 26),
+                                DepositPanel(
+                                    colors: colors,
+                                    radius: 18,
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text('Monto registrado',
+                                              style: depositText(colors,
+                                                  size: 12,
+                                                  color: colors
+                                                      .secondaryTextColor)),
+                                          const SizedBox(height: 16),
+                                          Text('L $amount',
+                                              style: depositTitle(colors,
+                                                  size: 30)),
+                                          const SizedBox(height: 16),
+                                          Text(filename,
+                                              style: depositText(colors,
+                                                  size: 12,
+                                                  color: colors
+                                                      .secondaryTextColor)),
+                                        ])),
+                                const SizedBox(height: 22),
+                                SizedBox(
+                                    width: double.infinity,
+                                    child: DepositButton(
+                                        colors: colors,
+                                        label: 'Volver a pagos',
+                                        onPressed: onReturn)),
+                              ])))))));
+}

@@ -1,52 +1,53 @@
 import 'package:flutter/material.dart';
 
-Color primeryColor = const Color(0xffFBFBFD);
-Color darkPrimeryColor = const Color(0xff2D2D3A);
+Color primeryColor = const Color(0xffF5F4F2);
+Color darkPrimeryColor = const Color(0xff161616);
 
-Color darkColor = Colors.black;
-Color lightColor = Colors.white;
+Color darkColor = const Color(0xFF1C1C1C);
+Color lightColor = const Color(0xFFF5F5F5);
 
-Color lightbackColor =  Colors.white;
-Color darkbackColor = const Color(0xff3d3d4e);
+Color lightbackColor = Colors.white;
+Color darkbackColor = const Color(0xff222222);
 
-Color greyColor = const Color(0xff686578);
-Color darkgreyColor = const Color(0xff686578);
+Color greyColor = const Color(0xff66635F);
+Color darkgreyColor = const Color(0xffBDBBB7);
 
-Color blueColor = const Color(0xff6C56F9);
-Color darkblueColor = const Color(0xff6C56F9);
+Color blueColor = const Color(0xFFA65F00);
+Color darkblueColor = const Color(0xFFFAA71B);
 
-Color primerylightColor = const Color(0xffFBFBFD);
-Color primerydarkColor = const Color(0xff3d3d4e);
+Color primerylightColor = const Color(0xffF5F4F2);
+Color primerydarkColor = const Color(0xff222222);
 
 Color lightwhiteColor = Colors.white;
-Color darkwhiteColor = const Color(0xff3d3d4e);
+Color darkwhiteColor = const Color(0xff222222);
 
-Color tabColor = const Color(0xffECF1F6);
-Color darktabColor = const Color(0xff3d3d4e);
+Color tabColor = const Color(0xffEDECEA);
+Color darktabColor = const Color(0xff222222);
 
 Color lighttabwhiteColor = Colors.white;
-Color darktabwhiteColor = const Color(0xff4b4b5a);
+Color darktabwhiteColor = const Color(0xff2C2C2C);
 
-Color purpulColor = const Color(0xffD6E4FF);
-Color darkpurpulColor = const Color(0xff4b4b5a);
+Color purpulColor = const Color(0xffEDECEA);
+Color darkpurpulColor = const Color(0xff2C2C2C);
 
-Color grey = const Color(0xffD9DEE2);
+Color grey = const Color(0xFFE3E0DB);
+Color darkBorderColor = const Color(0xFF383838);
 
-Color orange = const Color(0xFFFAA81A);
+Color orange = const Color(0xFFFAA71B);
 
-Color orangedark = Colors.orange.shade400;
+Color orangedark = const Color(0xFFFAA71B);
 
-Color lightbackColorhome = const Color.fromARGB(255, 255, 247, 214);
+Color lightbackColorhome = const Color(0xFFF5F4F2);
+Color darkbackColorhome = const Color(0xFF161616);
 
 ExactAssetImage bgLight = const ExactAssetImage('images/bg.png');
 ExactAssetImage bgDark = const ExactAssetImage('images/bg-dark.png');
 
-Color darkPrimeryColorLogin = const Color(0xff595766);
+Color darkPrimeryColorLogin = const Color(0xff222222);
 
-Color darktabwhiteColorLogin = const Color(0xff4b4b5a);
-
+Color darktabwhiteColorLogin = const Color(0xff2C2C2C);
 
 Color gettableclaro1 = Colors.white;
-Color gettableclaro2 = const Color.fromARGB(255, 216, 215, 215);
-Color gettableoscuro1 = const Color(0xff4b4b5a);
-Color gettableoscuro2 = const Color(0xff383846);
+Color gettableclaro2 = const Color(0xFFF5F4F2);
+Color gettableoscuro1 = const Color(0xff2C2C2C);
+Color gettableoscuro2 = const Color(0xFF222222);

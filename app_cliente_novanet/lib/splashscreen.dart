@@ -24,8 +24,6 @@ class Splashscreen extends StatefulWidget {
 class _SplashscreenState extends State<Splashscreen>
     with TickerProviderStateMixin {
   late ColorNotifire notifire;
-<<<<<<< Updated upstream
-=======
   Timer? _navigationTimer;
   bool _animacionesIniciadas = false;
   bool _sinAnimaciones = false;
@@ -42,10 +40,10 @@ class _SplashscreenState extends State<Splashscreen>
     vsync: this,
     duration: const Duration(milliseconds: 650),
   );
->>>>>>> Stashed changes
 
   getdarkmodepreviousstate() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     bool? previusstate = prefs.getBool("setIsDark");
     if (previusstate == null) {
       notifire.setIsDark = false;
@@ -58,14 +56,6 @@ class _SplashscreenState extends State<Splashscreen>
   void initState() {
     super.initState();
     getdarkmodepreviousstate();
-<<<<<<< Updated upstream
-    Timer(
-      const Duration(seconds: 3),
-      () => Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const LandingPage(),
-=======
     // Inicia el zoom un poco antes de cumplir los 3 segundos para que
     // la transición hacia LandingPage termine justo al completar la carga.
     _navigationTimer = Timer(
@@ -97,15 +87,12 @@ class _SplashscreenState extends State<Splashscreen>
         transitionsBuilder: (_, animation, __, child) => FadeTransition(
           opacity: animation,
           child: child,
->>>>>>> Stashed changes
         ),
       ),
     );
   }
 
   @override
-<<<<<<< Updated upstream
-=======
   void didChangeDependencies() {
     super.didChangeDependencies();
     _sinAnimaciones = MediaQuery.of(context).disableAnimations;
@@ -210,7 +197,6 @@ class _SplashscreenState extends State<Splashscreen>
   }
 
   @override
->>>>>>> Stashed changes
   Widget build(BuildContext context) {
     notifire = Provider.of<ColorNotifire>(context, listen: true);
     height = MediaQuery.of(context).size.height;
